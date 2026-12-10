@@ -54,7 +54,7 @@ def create_scene():
     from isaaclab.utils.assets import ISAAC_NUCLEUS_DIR
     from pxr import Gf, PhysxSchema, Usd, UsdGeom, UsdPhysics, UsdShade
 
-    from isaaclab_arena_examples.bento.meal import ROBOT_ASSET
+    from isaaclab_arena_examples.legacy.bento.meal import ROBOT_ASSET
     from isaaclab_arena_examples.library.nhc12.scene import add_book_tongs
 
     sim = sim_utils.SimulationContext(sim_utils.SimulationCfg(dt=1 / 120, device="cpu", use_fabric=False))

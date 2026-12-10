@@ -106,7 +106,7 @@ S1_LIBRARY_CAPTURE=/tmp/s1-library-new
 単腕移動版・密集棚固定双腕版・移動双腕版の実行方法と検証条件は
 [HISTORY.md](../HISTORY.md)を参照してください。既存のモジュールは保持しています。
 配置判定とカタログ整合性の回帰テストは
-`isaaclab_arena_examples/tests/test_library_placement.py` にあります。
+`isaaclab_arena_examples/library/nhc12/tests/test_library_placement.py` にあります。
 
 ## 薄板手先・傾斜本の接触試験
 

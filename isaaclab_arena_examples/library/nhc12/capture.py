@@ -11,7 +11,7 @@ import json
 import numpy as np
 from pathlib import Path
 
-from isaaclab_arena_examples.bento.capture import _mesh, _vertex_colors, pose_matrix
+from isaaclab_arena_examples.library.common.usd_geometry import _mesh, _vertex_colors, pose_matrix
 from isaaclab_arena_examples.library.nhc12.scene import BOOKS
 
 

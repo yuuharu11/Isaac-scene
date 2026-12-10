@@ -9,7 +9,7 @@ import math
 
 import pytest
 
-from isaaclab_arena_examples.bento.meal import FOODS, TRAY_FLOOR, Food, placement_ok
+from isaaclab_arena_examples.legacy.bento.meal import FOODS, TRAY_FLOOR, Food, placement_ok
 
 
 @pytest.mark.parametrize("food", FOODS, ids=lambda food: food.name)

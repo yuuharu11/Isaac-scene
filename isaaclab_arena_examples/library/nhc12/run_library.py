@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from isaaclab_arena_examples.bento.meal import ROBOT_ASSET, TABLE_TOP
+from isaaclab_arena_examples.legacy.bento.meal import ROBOT_ASSET, TABLE_TOP
 from isaaclab_arena_examples.library.nhc12.mobile_controller import LibraryController
 from isaaclab_arena_examples.library.nhc12.scene import BOOKS, add_book_tongs, create_mobile_base, create_room
 

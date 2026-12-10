@@ -11,7 +11,7 @@ def _test_face_material_boundaries(simulation_app):
 
     from pxr import Sdf, Usd, UsdGeom, UsdShade
 
-    from isaaclab_arena_examples.bento.capture import _mesh, _vertex_colors
+    from isaaclab_arena_examples.legacy.bento.capture import _mesh, _vertex_colors
 
     stage = Usd.Stage.CreateInMemory()
     mesh = UsdGeom.Mesh.Define(stage, "/Mesh")

@@ -7,7 +7,7 @@
 
 import numpy as np
 
-from isaaclab_arena_examples.bento.capture import _vertex_colors
+from isaaclab_arena_examples.library.common.usd_geometry import _vertex_colors
 
 
 def _material(prim, cache):

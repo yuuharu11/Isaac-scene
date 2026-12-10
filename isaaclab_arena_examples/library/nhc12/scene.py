@@ -197,7 +197,7 @@ def add_book_tongs(
     import isaaclab.sim as sim_utils
     from pxr import Gf, UsdGeom
 
-    from isaaclab_arena_examples.bento.meal import TCP_OFFSET
+    from isaaclab_arena_examples.legacy.bento.meal import TCP_OFFSET
 
     def part(path, size, position, color, physical=True):
         cfg = sim_utils.CuboidCfg(

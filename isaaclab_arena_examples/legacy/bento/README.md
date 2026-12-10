@@ -1,6 +1,10 @@
-# Yaskawa NHC12 弁当盛り付けデモ
+# Yaskawa NHC12 弁当盛り付けデモ（使用終了）
 
-[共通カタログ](../../demos/README.md)からコード・保存動画を確認できます。
+**このデモは使用終了です。** 参照・再現用に残しています。
+2026-12-10に `isaaclab_arena_examples/bento/` から移しました。過去の記録にある
+`isaaclab_arena_examples.bento.<ファイル>` は `isaaclab_arena_examples.legacy.bento.<ファイル>` と読み替えてください。
+
+[共通カタログ](../../../demos/README.md)からコード・保存動画を確認できます。
 現存動画は `/work/outputs/demos/bento/latest/bento.mp4` に登録しています。
 これは **2026-10-13の旧吸着版** です。以下に記載するトング版・ロゴ改善版の映像とは異なります。
 後述の `/tmp` の出力先は過去の記録で、現存は保証しません。新規成果物の保存先は共通の管理手順に従ってください。
@@ -37,16 +41,16 @@ MOTOMAN NEXT NHC12（6軸）と幅広の開閉トングで、ご飯・卵焼き�
 
 ```bash
 # 全工程の自動実行。成功時は終了コード 0、失敗時は非 0
-/isaac-sim/python.sh -m isaaclab_arena_examples.bento.simulation \
+/isaac-sim/python.sh -m isaaclab_arena_examples.legacy.bento.simulation \
   --device cpu --headless --viz none \
   --output /tmp/yaskawa_bento_result.json
 
 # GUI で確認（--keep-open を付けると判定後も開いたまま）
-/isaac-sim/python.sh -m isaaclab_arena_examples.bento.simulation \
+/isaac-sim/python.sh -m isaaclab_arena_examples.legacy.bento.simulation \
   --device cpu --viz kit --keep-open
 
 # 動かさずにシーンだけ確認
-/isaac-sim/python.sh -m isaaclab_arena_examples.bento.simulation \
+/isaac-sim/python.sh -m isaaclab_arena_examples.legacy.bento.simulation \
   --device cpu --viz kit --inspect --max-steps 20000
 ```
 
@@ -63,20 +67,20 @@ MOTOMAN NEXT NHC12（6軸）と幅広の開閉トングで、ご飯・卵焼き�
 CAPTURE_DIR=/tmp/bento-capture-new   # 新規または空のフォルダを指定
 
 # 1. 実シミュレーションの形状と姿勢を収集
-/isaac-sim/python.sh -m isaaclab_arena_examples.bento.simulation \
+/isaac-sim/python.sh -m isaaclab_arena_examples.legacy.bento.simulation \
   --device cpu --headless --viz none --capture-fps 10 \
   --capture-dir "$CAPTURE_DIR" --output "$CAPTURE_DIR/result.json"
 
 # 2. 全体動画（960x540、30 fps）
-/isaac-sim/python.sh -m isaaclab_arena_examples.bento.render_video \
+/isaac-sim/python.sh -m isaaclab_arena_examples.legacy.bento.render_video \
   "$CAPTURE_DIR" --save-frames --width 960 --height 540 --fps 30
 
 # 3. 食材の近接動画
-/isaac-sim/python.sh -m isaaclab_arena_examples.bento.render_video \
+/isaac-sim/python.sh -m isaaclab_arena_examples.legacy.bento.render_video \
   "$CAPTURE_DIR" --camera bento --width 960 --height 540 --fps 30
 
 # 4. ロボットのロゴ近接画像だけを作る
-/isaac-sim/python.sh -m isaaclab_arena_examples.bento.render_video \
+/isaac-sim/python.sh -m isaaclab_arena_examples.legacy.bento.render_video \
   "$CAPTURE_DIR" --camera robot --preview-only
 ```
 
@@ -107,13 +111,13 @@ CAPTURE_DIR=/tmp/bento-capture-new   # 新規または空のフォルダを指�
 配置判定の回帰テスト（シミュレーション不要）:
 
 ```bash
-python -m pytest -q isaaclab_arena_examples/tests/test_bento_placement.py
+python -m pytest -q isaaclab_arena_examples/legacy/bento/tests/test_bento_placement.py
 ```
 
 面ごとの材質が三角形化後も保たれることのテストは、Isaac Sim 起動が必要です:
 
 ```bash
-/isaac-sim/python.sh -m pytest -q isaaclab_arena_examples/tests/test_bento_capture.py
+/isaac-sim/python.sh -m pytest -q isaaclab_arena_examples/legacy/bento/tests/test_bento_capture.py
 ```
 
 ## 検証状況

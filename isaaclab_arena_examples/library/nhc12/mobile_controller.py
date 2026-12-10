@@ -7,7 +7,7 @@
 
 import math
 
-from isaaclab_arena_examples.bento.meal import EE_QUAT_XYZW, TCP_OFFSET
+from isaaclab_arena_examples.legacy.bento.meal import EE_QUAT_XYZW, TCP_OFFSET
 from isaaclab_arena_examples.library.nhc12.scene import BOOKS, CATALOG
 
 HOVER = 1.15

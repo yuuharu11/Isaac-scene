@@ -19,7 +19,7 @@ def create_scene():
     from isaaclab.utils.assets import ISAAC_NUCLEUS_DIR
     from pxr import Usd, UsdPhysics
 
-    from isaaclab_arena_examples.bento.meal import ROBOT_ASSET
+    from isaaclab_arena_examples.legacy.bento.meal import ROBOT_ASSET
     from isaaclab_arena_examples.library.nhc12.mobile_dual_scene import create_mobile_dual_scene
     from isaaclab_arena_examples.library.nhc12.scene import add_book_tongs
 

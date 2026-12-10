@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from isaaclab_arena_examples.bento.meal import (
+from isaaclab_arena_examples.legacy.bento.meal import (
     EE_QUAT_XYZW,
     FOODS,
     HOVER_Z,
@@ -70,7 +70,7 @@ def create_scene(args: argparse.Namespace):
     from isaaclab.utils.assets import ISAAC_NUCLEUS_DIR
     from pxr import Usd, UsdGeom, UsdPhysics
 
-    from isaaclab_arena_examples.bento.visuals import add_bento_visual, add_food_visual, add_serving_trays, add_tongs
+    from isaaclab_arena_examples.legacy.bento.visuals import add_bento_visual, add_food_visual, add_serving_trays, add_tongs
 
     sim = sim_utils.SimulationContext(sim_utils.SimulationCfg(dt=1 / 120, device="cpu", use_fabric=False))
     sim_utils.GroundPlaneCfg().func("/World/Ground", sim_utils.GroundPlaneCfg())
@@ -352,7 +352,7 @@ def run(args: argparse.Namespace, app: SimulationAppContext, report: dict) -> No
     controller = PlatingController(sim, robot, foods, joints, jaw_ops, args.waypoint_timeout)
     capture = None
     if args.capture_dir is not None:
-        from isaaclab_arena_examples.bento.capture import SceneCapture
+        from isaaclab_arena_examples.legacy.bento.capture import SceneCapture
 
         capture = SceneCapture(sim, robot, foods, args.capture_dir, args.capture_fps)
         capture.record(0, controller)

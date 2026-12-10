@@ -41,14 +41,14 @@
     },
     {
       "id": "bento",
-      "title": "弁当：Yaskawa NHC12",
-      "status": "maintained",
-      "code": "isaaclab_arena_examples/bento",
-      "readme": "isaaclab_arena_examples/bento/README.md",
-      "simulation": "isaaclab_arena_examples.bento.simulation",
-      "renderer": "isaaclab_arena_examples.bento.render_video",
+      "title": "弁当：Yaskawa NHC12（使用終了）",
+      "status": "legacy",
+      "code": "isaaclab_arena_examples/legacy/bento",
+      "readme": "isaaclab_arena_examples/legacy/bento/README.md",
+      "simulation": "isaaclab_arena_examples.legacy.bento.simulation",
+      "renderer": "isaaclab_arena_examples.legacy.bento.render_video",
       "video": "bento.mp4",
-      "notes": "現在のコードはトング版。現存動画は旧吸着版で、現在のコードの映像ではない。"
+      "notes": "使用終了・参照用。現在のコードはトング版。現存動画は旧吸着版で、現在のコードの映像ではない。"
     },
     {
       "id": "galbot-g1",

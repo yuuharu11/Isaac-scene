@@ -20,7 +20,7 @@ def vertex_colors(prim, mesh, cache):
     import numpy as np
     from PIL import Image
     from pxr import UsdGeom, UsdShade
-    from isaaclab_arena_examples.bento.capture import _vertex_colors
+    from isaaclab_arena_examples.library.common.usd_geometry import _vertex_colors
 
     if "usd_corners" not in mesh.metadata:
         return _vertex_colors(prim, mesh, cache)

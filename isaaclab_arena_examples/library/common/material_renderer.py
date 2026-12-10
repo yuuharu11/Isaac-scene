@@ -5,7 +5,7 @@
 
 """Library-only presentation materials for recorded geometry without UV coordinates."""
 
-from isaaclab_arena_examples.bento.render_video import CudaRenderer
+from isaaclab_arena_examples.library.common.cuda_renderer import CudaRenderer
 
 
 class LibraryMaterialRenderer(CudaRenderer):

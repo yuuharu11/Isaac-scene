@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from isaaclab_arena_examples.bento.meal import TCP_OFFSET
+from isaaclab_arena_examples.legacy.bento.meal import TCP_OFFSET
 
 
 class MeshParts:
