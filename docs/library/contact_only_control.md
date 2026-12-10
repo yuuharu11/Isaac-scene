@@ -43,7 +43,7 @@
 元デモは変更せず、派生ファイルと出典SHA256を別に保存します。
 
 ```bash
-python -m isaaclab_arena_examples.library.prepare_contact_pi05 \
+python -m isaaclab_arena_examples.library.vla.prepare_contact_pi05 \
   --grasp /path/to/high/episode.h5 /path/to/low/episode.h5 /path/to/cleared/episode.h5 \
   --return-episode /path/to/verified-return/episode.h5 \
   --output /path/to/new/contact-dataset --delta-joints

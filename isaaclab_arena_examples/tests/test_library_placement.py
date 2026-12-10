@@ -7,8 +7,8 @@
 
 import pytest
 
-from isaaclab_arena_examples.library.run_library import placement_ok
-from isaaclab_arena_examples.library.scene import BOOKS, CATALOG
+from isaaclab_arena_examples.library.nhc12.run_library import placement_ok
+from isaaclab_arena_examples.library.nhc12.scene import BOOKS, CATALOG
 
 
 @pytest.mark.parametrize("book", BOOKS, ids=lambda book: book.name)

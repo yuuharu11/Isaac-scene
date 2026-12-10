@@ -35,7 +35,7 @@ Isaac Lab-Arena を土台に、Galbot S1 や Yaskawa NHC12 を使った操作デ
 | サンプル | 内容 | 説明 |
 |---|---|---|
 | 図書館（Galbot S1・2枚コテ） | 広い図書館で車輪移動し、返却ボックス→棚→貸出ボックスを接触把持で操作 | [S1 の README](isaaclab_arena_examples/library/README.md) |
-| 図書館（旧S1・双腕五指） | 理想把持による返却・高い棚からの貸出の参考 | [旧五指版](isaaclab_arena_examples/library/SVH_REFERENCE.md) |
+| 図書館（旧S1・双腕五指） | 理想把持による返却・高い棚からの貸出の参考 | [旧五指版](isaaclab_arena_examples/library/reference/SVH_REFERENCE.md) |
 | 弁当盛り付け | NHC12 単腕が4品目を弁当箱の区画へ移す | [bento の README](isaaclab_arena_examples/bento/README.md) |
 | 図書館（単腕・移動） | 返却本の収納と依頼本の貸出 | [旧NHC12版の手順](isaaclab_arena_examples/library/HISTORY.md) |
 | 図書館（固定・双腕） | 隣接本を押して隙間を広げる密集棚の試作 | 同上 |
@@ -63,7 +63,7 @@ S1が現在の開発対象で、NHC12版とG1系の導入確認は参照用に�
   --output /tmp/yaskawa_bento_result.json
 
 # 図書館・単腕移動版
-/isaac-sim/python.sh -m isaaclab_arena_examples.library.run_library \
+/isaac-sim/python.sh -m isaaclab_arena_examples.library.nhc12.run_library \
   --device cpu --headless --viz none --output /tmp/library_result.json
 
 # 配置判定のテストだけ（シミュレーション不要）

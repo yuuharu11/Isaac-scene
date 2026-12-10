@@ -125,7 +125,7 @@ Dockerがないこの環境では既存ランタイムをnobodyで再利用し�
 共通の物理設定は出力の `source_manifest.json` に全引数付きで保存される。
 
 ```bash
-python -m isaaclab_arena_examples.library.s1_mobile_spatula \
+python -m isaaclab_arena_examples.library.s1.s1_mobile_spatula \
   --device cpu --viz none --output-dir NEW_RUN --record-vla \
   --probe-high --stop-after loan_extract --batch-books 1 \
   --expanded-room --packed-shelves --blocker-angle 0 --cylinder-wheels \
@@ -134,8 +134,8 @@ python -m isaaclab_arena_examples.library.s1_mobile_spatula \
   --arm-control-period 0.016666666666666666 \
   --adaptive-grasp-wait --jaw-close-duration 1 --max-jaw-wait 6 \
   --jaw-force 4 --loan-jaw-force 4 --loan-row-offset 0.014 --book-appearance 1
-python -m isaaclab_arena_examples.library.verify_vla_segment NEW_RUN --task extract_contact
-python -m isaaclab_arena_examples.library.export_vla_episode NEW_RUN \
+python -m isaaclab_arena_examples.library.vla.verify_vla_segment NEW_RUN --task extract_contact
+python -m isaaclab_arena_examples.library.vla.export_vla_episode NEW_RUN \
   --output-dir NEW_PREVIEW --preview-index 235 \
   --instruction '白いタグの本をつかみ、持ち上げて手前へ引く'
 # 静止画を確認してから、新しい別出力先へ --export で全観測を生成する。

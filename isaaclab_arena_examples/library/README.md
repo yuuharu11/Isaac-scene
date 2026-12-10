@@ -1,5 +1,23 @@
 # 図書館デモ：Galbot S1・移動双腕2枚コテ
 
+## フォルダ構成
+
+| フォルダ | 内容 | 主な入口 |
+| --- | --- | --- |
+| [s1/](s1) | 現行版：S1の車輪移動・返却・貸出と2枚コテ | `s1.s1_mobile_spatula`・`s1.render_s1_library` |
+| [vla/](vla) | VLAデモ記録・π0.5学習・古典制御からの切替（テストは `vla/tests/`） | `vla.export_vla_episode`・`vla.train_pi05` |
+| [probes/](probes) | 棚前の1枚／2枚コテ接触の部品検証 | `probes.s1_spatula_return`・`probes.dual_spatula_probe` |
+| [robots/](robots) | Galbot G1系・S1の設定、SVHハンド、S1のIK | （共通部品） |
+| [common/](common) | 姿勢記録と動画描画の共通処理 | （共通部品） |
+| [reference/](reference) | Galbot導入確認と旧五指SVH版の参考 | `reference.s1_library_task` |
+| [nhc12/](nhc12) | 旧Yaskawa NHC12版（参照用） | `nhc12.run_library` |
+
+モジュールは `isaaclab_arena_examples.library.<フォルダ>.<ファイル>` です。
+2026-12-10の整理で、平置きだった各ファイルを上記へ移しました。ファイル名は変えていません。
+整理前の実行記録（`outputs/` の `commands.json` など）にある
+`isaaclab_arena_examples.library.<ファイル>` は、上表のフォルダを補って読み替えてください。
+仕様書は [docs/library/](../../docs/library) にあります。
+
 VLA向けの同期デモ収集は[収集計画](../../docs/library/vla_demo_collection.md)と
 [予備データ・検証結果](/work/outputs/library-vla-pilot/README.md)と
 [操作が異なる追加デモ](/work/outputs/library-vla-variations/README.md)を参照してください。
@@ -37,7 +55,7 @@ VLA向けの同期デモ収集は[収集計画](../../docs/library/vla_demo_coll
 全44工程・物理時間163.10秒・実走9.24 m、3冊すべての物理判定に合格。同じ7走行区間は公開中だったR2の115.75秒から76.60秒へ33.8%短縮しました。作業量も各2冊→各1冊に変わるため、全体時間の差は速度だけの効果ではありません。
 
 ```bash
-python -m isaaclab_arena_examples.library.s1_mobile_spatula \
+python -m isaaclab_arena_examples.library.s1.s1_mobile_spatula \
   --device cpu --viz none --output-dir NEW_EMPTY_DIRECTORY \
   --batch-books 1 --expanded-room --dense-shelves --cylinder-wheels \
   --motion-speed 1.4 --wheel-speed-limit 4 \
@@ -92,7 +110,7 @@ R2では、右の貸出本を置いた後に空の右工具を外上方へ退避
 9. 貸出ボックスへ車輪走行し、右の本を着座・開放・抜去する。空の右工具を外上方へ退避してから左の本を着座・開放・抜去する。
 
 `--batch-books 1` は従来の工程、`--batch-books 2` は上記の2冊ずつの工程です。
-本ID・source/target・左右担当・評価phaseは [s1_library_plan.py](s1_library_plan.py) の `catalog_for` を使います。
+本ID・source/target・左右担当・評価phaseは [s1_library_plan.py](s1/s1_library_plan.py) の `catalog_for` を使います。
 作業段の隣本は動的剛体です。追加の背景蔵書・未使用段は静的支持物とし、作業経路の外へ置きます。
 棚の支持部と机の支柱を床・天板へ接続し、作業面と本の目標座標は維持しています。
 
@@ -100,19 +118,19 @@ R2では、右の貸出本を置いた後に空の右工具を外上方へ退避
 
 | 用途 | ファイル |
 | --- | --- |
-| 起動・物理step・記録・全体工程の実行 | [s1_mobile_spatula.py](s1_mobile_spatula.py) |
-| catalog、1冊／2冊の工程と評価metadata | [s1_library_plan.py](s1_library_plan.py) |
-| 実車輪・腕・jaw制御、把持力profile、待機・clearance判定 | [s1_mobile_control.py](s1_mobile_control.py) |
-| 作業書架・動的な本・返却／貸出ボックス | [s1_library_scene.py](s1_library_scene.py) |
-| 背景5棚と未使用段の静的蔵書 | [s1_library_room.py](s1_library_room.py) |
-| コテ形状・直動関節 | [dual_spatula_probe.py](dual_spatula_probe.py) の `make_dual_tool` |
-| 公式URDFに基づく腕の逆運動学 | [s1_library_ik.py](s1_library_ik.py) |
-| 毎物理stepの接触・滑り・隣本変位・phase別force、実材質の読出し | [s1_library_diagnostics.py](s1_library_diagnostics.py) |
-| 本・工具・ロボットの実測geometry/pose記録 | [crowded_capture.py](crowded_capture.py) |
-| 全対象本と工程の実測評価 | [analyze_mobile_spatula.py](analyze_mobile_spatula.py) |
-| 元S1のMDL色・textureの読込み | [asset_materials.py](asset_materials.py) |
-| 材質・局所AO・CUDA描画 | [material_renderer.py](material_renderer.py)、[render_video.py](render_video.py) |
-| 全景＋手元、平滑化したカメラ、動画出力 | [render_s1_library.py](render_s1_library.py) |
+| 起動・物理step・記録・全体工程の実行 | [s1_mobile_spatula.py](s1/s1_mobile_spatula.py) |
+| catalog、1冊／2冊の工程と評価metadata | [s1_library_plan.py](s1/s1_library_plan.py) |
+| 実車輪・腕・jaw制御、把持力profile、待機・clearance判定 | [s1_mobile_control.py](s1/s1_mobile_control.py) |
+| 作業書架・動的な本・返却／貸出ボックス | [s1_library_scene.py](s1/s1_library_scene.py) |
+| 背景5棚と未使用段の静的蔵書 | [s1_library_room.py](s1/s1_library_room.py) |
+| コテ形状・直動関節 | [dual_spatula_probe.py](probes/dual_spatula_probe.py) の `make_dual_tool` |
+| 公式URDFに基づく腕の逆運動学 | [s1_library_ik.py](robots/s1_library_ik.py) |
+| 毎物理stepの接触・滑り・隣本変位・phase別force、実材質の読出し | [s1_library_diagnostics.py](s1/s1_library_diagnostics.py) |
+| 本・工具・ロボットの実測geometry/pose記録 | [crowded_capture.py](common/crowded_capture.py) |
+| 全対象本と工程の実測評価 | [analyze_mobile_spatula.py](s1/analyze_mobile_spatula.py) |
+| 元S1のMDL色・textureの読込み | [asset_materials.py](common/asset_materials.py) |
+| 材質・局所AO・CUDA描画 | [material_renderer.py](common/material_renderer.py)、[render_video.py](common/render_video.py) |
+| 全景＋手元、平滑化したカメラ、動画出力 | [render_s1_library.py](s1/render_s1_library.py) |
 
 本は重力・摩擦・接触で保持し、本への固定ジョイント・吸着・姿勢の上書きは使いません。
 固定ジョイントはコテの手首取付だけです。コテは120×3×80 mmです。
@@ -145,16 +163,16 @@ raw solver速度と実姿勢変化の不一致は診断記録へ残し、数値�
 新しい空の出力先を指定してください。候補の明示引数は次のとおりです。
 
 ```bash
-python -m isaaclab_arena_examples.library.s1_mobile_spatula \
+python -m isaaclab_arena_examples.library.s1.s1_mobile_spatula \
   --device cpu --viz none --output-dir /tmp/s1-library-v2-new \
   --batch-books 2 --expanded-room --cylinder-wheels \
   --dt 0.004166666666666667 --arm-control-period 0.016666666666666666 \
   --jaw-force 4 --loan-jaw-force 3 --jaw-close-duration 1 \
   --adaptive-grasp-wait --max-jaw-wait 6 \
   --travel-speed 0.11 --travel-acceleration 0.08
-python -m isaaclab_arena_examples.library.analyze_mobile_spatula \
+python -m isaaclab_arena_examples.library.s1.analyze_mobile_spatula \
   /tmp/s1-library-v2-new --finalize
-python -m isaaclab_arena_examples.library.render_s1_library \
+python -m isaaclab_arena_examples.library.s1.render_s1_library \
   /tmp/s1-library-v2-new --preview-only
 ```
 
@@ -162,7 +180,7 @@ python -m isaaclab_arena_examples.library.render_s1_library \
 `/tmp/library-spatula-20261022/run-mobile.sh` です。同wrapperに上記の物理引数を渡せます。
 Python実体は `/work/data/arena-runtime/python/cpython-3.12.15-linux-x86_64-gnu/bin/python3.12`、
 追加site-packagesは `/work/.venv/lib/python3.12/site-packages` です。
-環境変数と起動書式は [既存ランタイムの手順](SHELF_CONTACT_REFERENCE.md#実行) を参照してください。
+環境変数と起動書式は [既存ランタイムの手順](probes/SHELF_CONTACT_REFERENCE.md#実行) を参照してください。
 freezeした実行ソース・hash・引数は実行先の `source/` と `source_manifest.json` で確認します。
 
 静止画と判定を確認してから `--preview-only` を外して動画を作ります。
@@ -208,9 +226,9 @@ freezeした実行ソース・hash・引数は実行先の `source/` と `source
 
 ## 試行の整理
 
-- [棚前だけの接触検証](SHELF_CONTACT_REFERENCE.md)：固定台座の部品試験。全体動作の代用にしない。
-- [2枚コテの比較・失敗例](DUAL_SPATULA_STUDY.md)、[1枚コテの初期検討](SPATULA_STUDY.md)。
-- [旧五指版の全体工程](SVH_REFERENCE.md)：元の広い部屋の参考。理想把持と指定経路走行を含む。
+- [棚前だけの接触検証](probes/SHELF_CONTACT_REFERENCE.md)：固定台座の部品試験。全体動作の代用にしない。
+- [2枚コテの比較・失敗例](probes/DUAL_SPATULA_STUDY.md)、[1枚コテの初期検討](probes/SPATULA_STUDY.md)。
+- [旧五指版の全体工程](reference/SVH_REFERENCE.md)：元の広い部屋の参考。理想把持と指定経路走行を含む。
 - [過去の実装](HISTORY.md)：NHC12、G1系など。旧コードと保存動画は保持する。
 - [今回の設計・描画・診断レビュー](/work/outputs/library-review/library-v2/analysis/README.md)：部分検証・契約検証の根拠。
 

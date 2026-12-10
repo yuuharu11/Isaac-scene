@@ -39,7 +39,7 @@ PyTorch版では公式にLoRA未対応のため、JAX版を選択しました。
 データ準備（既存の出力先は上書きしません）：
 
 ```bash
-python -m isaaclab_arena_examples.library.pi05_dataset \
+python -m isaaclab_arena_examples.library.vla.pi05_dataset \
   outputs/library-vla-variations /path/to/new/pi05-dataset
 ```
 
@@ -53,7 +53,7 @@ export JAX_COMPILATION_CACHE_DIR=/path/to/writable/jax-cache
 export JAX_ENABLE_COMPILATION_CACHE=false
 export JAX_PERSISTENT_CACHE_ENABLE_XLA_CACHES=none
 export XLA_PYTHON_CLIENT_MEM_FRACTION=0.85
-python -m isaaclab_arena_examples.library.train_pi05 \
+python -m isaaclab_arena_examples.library.vla.train_pi05 \
   --openpi-dir /work/data/library-openpi \
   --dataset-dir /path/to/pi05-dataset \
   --output-dir /path/to/writable/pi05-smoke --mode check

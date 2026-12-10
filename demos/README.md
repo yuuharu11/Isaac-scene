@@ -8,8 +8,8 @@
 | ID | 用途 | コード・実行手順 |
 | --- | --- | --- |
 | `library-s1-mobile-spatula` | 広い部屋での移動・返却・貸出と2枚コテ | [S1の手順](../isaaclab_arena_examples/library/README.md) |
-| `library-s1-return` | 棚前だけの部品検証・参考 | [棚前の参考](../isaaclab_arena_examples/library/SHELF_CONTACT_REFERENCE.md) |
-| `library-s1` | 旧五指・双腕・理想把持の参考 | [旧五指版](../isaaclab_arena_examples/library/SVH_REFERENCE.md) |
+| `library-s1-return` | 棚前だけの部品検証・参考 | [棚前の参考](../isaaclab_arena_examples/library/probes/SHELF_CONTACT_REFERENCE.md) |
+| `library-s1` | 旧五指・双腕・理想把持の参考 | [旧五指版](../isaaclab_arena_examples/library/reference/SVH_REFERENCE.md) |
 | `bento` | 弁当の盛り付け | [弁当の手順](../isaaclab_arena_examples/bento/README.md) |
 | `galbot-g1` | G1系の導入確認・比較用 | [G1の手順](../isaaclab_arena_examples/library/HISTORY.md#galbot導入用ブランチ昇降双腕の基礎制御) |
 | `library-nhc12` | 旧図書館実装・参照用 | [旧版の手順](../isaaclab_arena_examples/library/HISTORY.md) |
