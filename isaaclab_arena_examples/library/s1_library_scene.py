@@ -20,6 +20,7 @@ def create_library(
     expanded_room=False,
     dense_shelves=False,
     packed_shelves=False,
+    demo_scenario=None,
 ):
     """Return dynamic target books and metadata in a collidable library scene.
 
@@ -31,6 +32,7 @@ def create_library(
         expanded_room: Stock additional bookcases outside the working aisle.
         dense_shelves: Stock working rows at 41 mm pitch with a shorter blocker relocation.
         packed_shelves: Use uniform 42 mm pitch at both task positions and physical row clearing.
+        demo_scenario: Optional shared pilot row translation and palette variation.
 
     Returns:
         Target book mapping and scene metadata.
@@ -41,6 +43,10 @@ def create_library(
     import isaaclab.sim as sim_utils
     from isaaclab.assets import RigidObject, RigidObjectCfg
 
+    from isaaclab_arena_examples.library.vla_scenario import LibraryDemoScenario
+
+    demo_scenario = demo_scenario or LibraryDemoScenario()
+    assert batch_books == 1 or demo_scenario == LibraryDemoScenario()
     books = {}
     catalog = catalog_for(batch_books)
     assert not dense_shelves or batch_books == 1
@@ -50,11 +56,17 @@ def create_library(
     if packed_shelves:
         assert dense_shelves and abs(blocker_angle) < 1e-9, "Packed rows require upright initial books."
         catalog["blocker"]["target"] = (1.35, -0.042, 0.97)
+    assert demo_scenario.condition == "baseline" or not dense_shelves
+    demo_scenario.apply_catalog(catalog)
     clearance_neighbors = []
 
     friction = sim_utils.RigidBodyMaterialCfg(static_friction=0.5, dynamic_friction=0.4, restitution=0.0)
 
     def box(name, size, xyz, color, collision=True, parent="/World/Library", mass=None):
+        if name.startswith("ShelfANeighbor"):
+            xyz = (xyz[0], xyz[1] + demo_scenario.return_row_offset_m, xyz[2])
+        if name.startswith("ShelfBNeighbor"):
+            xyz = (xyz[0], xyz[1] + demo_scenario.loan_row_offset_m, xyz[2])
         cfg = sim_utils.CuboidCfg(
             size=size,
             collision_props=(
@@ -85,6 +97,8 @@ def create_library(
 
     wood = (0.38, 0.24, 0.13)
     colors = [(0.13, 0.31, 0.51), (0.45, 0.20, 0.17), (0.27, 0.43, 0.24), (0.45, 0.29, 0.48)]
+    if demo_scenario.appearance:
+        colors = colors[1:] + colors[:1]
     box("Floor", (5.8, 7.2, 0.10), (0.0, -0.30, -0.09), (0.55, 0.48, 0.38))
     box("RearWall", (0.08, 7.2, 2.6), (2.1, -0.3, 1.3), (0.82, 0.84, 0.79))
     box("SideWall", (3.3, 0.08, 2.6), (0.45, 3.25, 1.3), (0.78, 0.82, 0.83))
@@ -187,6 +201,10 @@ def create_library(
                 mass=0.18 if dynamic_neighbors else None,
             )
 
+    if demo_scenario.condition == "horizontal_clearance":
+        for side, y in (("Left", -0.085), ("Right", 0.085)):
+            box(f"ShelfANeighborBridge{side}", BOOK_SIZE, (1.25, y, 0.97), colors[1], mass=0.18)
+
     for name, cy, color in (
         ("ReturnBox", -2.10, (0.52, 0.28, 0.12)),
         ("CheckoutBox", -1.55, (0.12, 0.38, 0.46)),
@@ -222,7 +240,7 @@ def create_library(
         )
         angle = math.radians(blocker_angle) if name == "blocker" else 0
         source = list(entry["source"])
-        if angle:
+        if angle and demo_scenario.condition != "horizontal_clearance":
             source[2] = 0.86 + (0.22 * abs(math.cos(angle)) + 0.035 * abs(math.sin(angle))) / 2 + 0.001
         books[name] = RigidObject(
             RigidObjectCfg(
@@ -240,6 +258,8 @@ def create_library(
             "return_book2": (0.72, 0.36, 0.10),
             "loan_book2": (0.12, 0.28, 0.58),
         }[name]
+        if demo_scenario.appearance:
+            color = (color[1], color[2], color[0])
         for side in (-1, 1):
             box(f"Cover{side+1}", (0.16, 0.002, 0.22), (0, side * 0.0165, 0), color, False, path)
         box("Spine", (0.003, 0.035, 0.22), (-0.0785, 0, 0), color, False, path)
@@ -247,6 +267,8 @@ def create_library(
             box("LoanTag", (0.001, 0.027, 0.050), (-0.0804, 0, 0.055), (0.98, 0.98, 0.95), False, path)
     return books, {
         "catalog": catalog,
+        "demo_scenario": demo_scenario.metadata(),
+        "blocker_angle_deg": blocker_angle,
         "room": room,
         "batch_books": batch_books,
         "stations": STATIONS,
@@ -262,7 +284,10 @@ def create_library(
         "working_row_pitch_m": 0.042 if packed_shelves else 0.041 if dense_shelves else None,
         "working_row_book_gap_m": 0.007 if packed_shelves else 0.006 if dense_shelves else None,
         "slot_clear_width_m": 0.049 if packed_shelves else 0.105 if dense_shelves else 0.165,
-        "return_neighbors_y_m": [-0.042, 0.042] if packed_shelves else [-0.09 if dense_shelves else -0.15, 0.05],
+        "return_neighbors_y_m": [
+            value + demo_scenario.return_row_offset_m
+            for value in ([-0.042, 0.042] if packed_shelves else [-0.09 if dense_shelves else -0.15, 0.05])
+        ],
         "return_position_initially_occupied": packed_shelves,
         "shelf_neighbors": "dynamic working-shelf books" if dynamic_neighbors else "fixed supporting books",
         "floor_z": -0.04,
