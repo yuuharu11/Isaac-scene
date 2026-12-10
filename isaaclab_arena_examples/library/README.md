@@ -1,5 +1,17 @@
 # 図書館デモ：Galbot S1・移動双腕2枚コテ
 
+VLA向けの同期デモ収集は[収集計画](../../docs/library/vla_demo_collection.md)と
+[予備データ・検証結果](/work/outputs/library-vla-pilot/README.md)と
+[操作が異なる追加デモ](/work/outputs/library-vla-variations/README.md)を参照してください。
+
+π0.5の追加学習は[学習仕様・再実行手順](../../docs/library/pi05_training.md)を参照してください。
+把持・運搬から棚前でπ0.5へ切り替える試験は[ハンドオフ仕様](../../docs/library/pi05_hybrid_trial.md)と
+[実測結果・動画](/work/outputs/library-pi05-hybrid/README.md)を参照してください。
+
+接近と運搬を古典制御に残し、把持／返却接触だけπ0.5へ渡す新しい分担は
+[接触スキル仕様](../../docs/library/contact_only_control.md)と
+[返却デモ・学習・切替試験](/work/outputs/library-pi05-contact/README.md)を参照してください。
+
 ## 最新版v4：等間隔の密な棚・取り出す本だけ白タグ
 
 [動画・代表画像・測定](/work/outputs/library/README.md) ／ [再現条件](/work/outputs/library-review/library-v4/REPRODUCE.md)

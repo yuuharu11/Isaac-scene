@@ -34,6 +34,26 @@ def parse_args():
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-dir", type=Path, required=True)
+    parser.add_argument("--record-vla", action="store_true", help="Record state and per-physics-step motor targets.")
+    parser.add_argument(
+        "--pi05-checkpoint", type=Path, help="Hand over at shelf A to this trained custom pi05 checkpoint."
+    )
+    parser.add_argument("--pi05-python", type=Path, default=Path("/tmp/library-vla-pilot/openpi-env311/bin/python"))
+    parser.add_argument("--pi05-openpi", type=Path, default=Path("/work/data/library-openpi"))
+    parser.add_argument("--pi05-duration", type=float, default=30)
+    parser.add_argument("--pi05-mode", choices=("shelf_all", "contact_only"), default="shelf_all")
+    parser.add_argument("--contact-task", choices=("cycle", "extract", "return"), default="cycle")
+    parser.add_argument(
+        "--pi05-instruction", default="Return the held book to the shelf. Clear the space if necessary."
+    )
+    parser.add_argument("--loan-row-offset", type=float, default=0.0, help="Pilot loan-row translation, within 14 mm.")
+    parser.add_argument("--return-row-offset", type=float, default=0.0, help="Pilot return-row shift, within 14 mm.")
+    parser.add_argument("--book-appearance", type=int, choices=(0, 1), default=0)
+    parser.add_argument(
+        "--demo-condition",
+        choices=("baseline", "direct_extract", "clear_then_extract", "horizontal_clearance"),
+        default="baseline",
+    )
     parser.add_argument("--probe-drive", action="store_true")
     parser.add_argument("--batch-books", type=int, choices=(1, 2), default=1)
     parser.add_argument("--expanded-room", action="store_true")
@@ -91,6 +111,14 @@ def parse_args():
     parser.set_defaults(friction=0.5)
     AppLauncher.add_app_launcher_args(parser)
     args = parser.parse_args()
+    if args.contact_task != "cycle":
+        assert not (args.probe_shelf or args.probe_high or args.probe_drive)
+        assert args.demo_condition == "baseline" and args.batch_books == 1
+    if args.pi05_checkpoint:
+        assert not args.probe_drive
+        assert args.pi05_mode == "contact_only" or not (args.probe_shelf or args.probe_high or args.stop_after)
+        assert args.demo_condition == "baseline" and args.batch_books == 1
+        assert args.pi05_checkpoint.is_dir() and args.pi05_python.is_file() and args.pi05_duration > 0
     if args.packed_shelves:
         args.dense_shelves = True
         assert abs(args.blocker_angle) < 1e-9, "Packed shelves require --blocker-angle 0."
@@ -109,6 +137,21 @@ def parse_args():
     assert os.geteuid() != 0 and args.device == "cpu"
     assert sum((args.probe_drive, args.probe_shelf, args.probe_high)) <= 1
     assert not args.output_dir.exists() or not any(args.output_dir.iterdir())
+    from isaaclab_arena_examples.library.vla_scenario import LibraryDemoScenario
+
+    LibraryDemoScenario(
+        loan_row_offset_m=args.loan_row_offset,
+        return_row_offset_m=args.return_row_offset,
+        appearance=args.book_appearance,
+        condition=args.demo_condition,
+    )
+    assert not args.record_vla or not args.probe_drive, "VLA recording requires the full-scene runner."
+    assert not (args.loan_row_offset or args.return_row_offset or args.book_appearance) or not args.probe_drive
+    assert not (args.loan_row_offset or args.return_row_offset or args.book_appearance) or args.batch_books == 1
+    if args.demo_condition != "baseline":
+        assert args.probe_shelf and args.batch_books == 1 and not args.dense_shelves
+        assert args.loan_row_offset == args.return_row_offset == 0
+        assert abs(args.blocker_angle - (-90 if args.demo_condition == "horizontal_clearance" else 0)) < 1e-9
     args.headless, args.visualizer = True, []
     return args
 
@@ -203,6 +246,7 @@ def create_full_scene(args):
     from isaaclab_arena_examples.library.dual_spatula_probe import make_dual_tool
     from isaaclab_arena_examples.library.s1_library_ik import S1Kinematics
     from isaaclab_arena_examples.library.s1_library_scene import create_library
+    from isaaclab_arena_examples.library.vla_scenario import LibraryDemoScenario
 
     sim = sim_utils.SimulationContext(
         sim_utils.SimulationCfg(
@@ -221,6 +265,12 @@ def create_full_scene(args):
         expanded_room=args.expanded_room,
         dense_shelves=args.dense_shelves,
         packed_shelves=args.packed_shelves,
+        demo_scenario=LibraryDemoScenario(
+            loan_row_offset_m=args.loan_row_offset,
+            return_row_offset_m=args.return_row_offset,
+            appearance=args.book_appearance,
+            condition=args.demo_condition,
+        ),
     )
     base = np.array([0.30, 0, 0]) if args.probe_shelf else np.array([-0.18, -2.31, 0])
     if args.probe_high:
@@ -331,6 +381,12 @@ def snapshot_sources(args):
         "render_s1_library.py",
         "render_video.py",
         "analyze_mobile_spatula.py",
+        "vla_scenario.py",
+        "vla_recording.py",
+        "export_vla_episode.py",
+        "pi05_hybrid.py",
+        "pi05_worker.py",
+        "pi05_contact_skill.py",
     ):
         data = Path(__file__).with_name(name).read_bytes()
         (source / name).write_bytes(data)
@@ -344,6 +400,142 @@ def snapshot_sources(args):
         args=sys.argv,
     )
     (args.output_dir / "source_manifest.json").write_text(json.dumps(metadata, indent=2, default=str) + "\n")
+
+
+def read_motion_record(robot, books, tools, q, target_names, phase, step, dt, initial_neighbors):
+    """Return measured robot, tool and book diagnostics for one capture boundary.
+
+    Args:
+        robot: Initialized robot articulation.
+        books: Dynamic scene bodies.
+        tools: Side-keyed tool state and contact sensors.
+        q: Applied robot position targets.
+        target_names: Contact filter order.
+        phase: Current teacher phase name.
+        step: Completed physics step count.
+        dt: Physics interval in seconds.
+        initial_neighbors: Initial neighbor poses.
+
+    Returns:
+        JSON-compatible measured diagnostics.
+    """
+    import numpy as np
+
+    from isaaclab_arena_examples.library.dual_spatula_probe import pose
+
+    base_pose = robot.data.root_link_pose_w.torch[0].numpy()
+    tool_records = {}
+    for s, t in tools.items():
+        matrix = [sensor.data.force_matrix_w.torch[0, 0].numpy() for sensor in t["sensors"]]
+        forces = {n: [float(np.linalg.norm(m[i])) for m in matrix] for i, n in enumerate(target_names)}
+        tool_records[s] = dict(
+            pose=pose(t["tool"]).tolist(),
+            held=t["held"],
+            active=t["active"],
+            forces=forces,
+            jaw_positions=t["tool"].data.joint_pos.torch[0].tolist(),
+            jaw_force_limit_N=t["tool"].data.joint_effort_limits.torch[0].tolist(),
+            arm_joint_positions=robot.data.joint_pos.torch[0, t["arm_joint_ids"]].tolist(),
+            arm_joint_velocities=robot.data.joint_vel.torch[0, t["arm_joint_ids"]].tolist(),
+            arm_joint_targets=q[0, t["arm_joint_ids"]].tolist(),
+        )
+    neighbor = max(np.linalg.norm(pose(books[n])[:3] - p[:3]) for n, p in initial_neighbors.items())
+    record = dict(
+        time_s=step * dt,
+        phase=phase,
+        base_pose=base_pose.tolist(),
+        base_velocity=robot.data.root_com_vel_w.torch[0].tolist(),
+        book_velocities={n: books[n].data.root_com_vel_w.torch[0].tolist() for n in target_names},
+        books={n: pose(books[n]).tolist() for n in target_names},
+        tools=tool_records,
+        max_neighbor_displacement_m=float(neighbor),
+    )
+    return record
+
+
+def travel_stow_phases(plan):
+    """Translate the established shelf-side stow poses to the starting station."""
+    import copy
+
+    phases = []
+    for name in ("left_stow", "right_stow"):
+        phase = copy.deepcopy(next(p for p in plan if p["name"] == name))
+        phase["name"] = "travel_" + name
+        x, y, z = phase["xyz"]
+        phase["xyz"] = (x - 0.48, y - 2.31, z)
+        phases.append(phase)
+    return phases
+
+
+def select_run_phases(plan, args):
+    """Return the selected diagnostic or full-run phase sequence.
+
+    Args:
+        plan: Complete teacher plan.
+        args: Parsed probe and stop options.
+
+    Returns:
+        Selected phase list without changing the input list.
+    """
+    phases = plan.copy()
+    if getattr(args, "demo_condition", "baseline") in ("clear_then_extract", "direct_extract"):
+        names = [p["name"] for p in phases]
+        clearance = phases[names.index("blocker_approach") : names.index("right_stow") + 1]
+        if args.demo_condition == "direct_extract":
+            clearance = []
+        phases = [phases[0]] + clearance + phases[names.index("loan_approach") : names.index("loan_extract") + 1]
+    elif args.probe_shelf:
+        names = [p["name"] for p in phases]
+        phases = [phases[0]] + phases[names.index("blocker_approach") : names.index("right_stow") + 1]
+    if args.probe_high:
+        names = [p["name"] for p in phases]
+        phases = [phases[0]] + phases[names.index("loan_approach") :]
+    task = getattr(args, "contact_task", "cycle")
+    if task == "extract":
+        names = [p["name"] for p in phases]
+        phases = [phases[0]] + travel_stow_phases(plan) + phases[names.index("drive_shelf_b_aisle") :]
+    elif task == "return":
+        names = [p["name"] for p in phases]
+        phases = phases[: names.index("left_stow") + 1]
+    if args.stop_after:
+        names = [p["name"] for p in phases]
+        assert args.stop_after in names
+        phases = phases[: names.index(args.stop_after) + 1]
+    if getattr(args, "pi05_checkpoint", None) and args.pi05_mode == "contact_only":
+        from isaaclab_arena_examples.library.pi05_contact_skill import contact_plan
+
+        phases = contact_plan(phases)
+    return phases
+
+
+def finalize_run_report(args, report):
+    """Keep hybrid trials distinct from complete scripted-workflow verification.
+
+    Args:
+        args: Runtime options.
+        report: Measured run report.
+    """
+    from isaaclab_arena_examples.library.analyze_mobile_spatula import analyze
+
+    if args.pi05_checkpoint:
+        report.update(verification_status="hybrid_trial_measured")
+        (args.output_dir / "result.json").write_text(json.dumps(report, indent=2) + "\n")
+    else:
+        verified = analyze(args.output_dir, finalize=True)
+        report.update(success=verified["success"], verification_status="complete")
+
+
+def policy_entry(args, name):
+    """Select only explicitly configured policy handoff phases."""
+    if not args.pi05_checkpoint:
+        return False
+    return name in (("return_insert", "grip_loan") if args.pi05_mode == "contact_only" else ("blocker_approach",))
+
+
+def observe_recording(recorder, step, stride):
+    """Record a measured observation only at its declared cadence."""
+    if recorder is not None and step % stride == 0:
+        recorder.observe(step)
 
 
 def run_full(args):
@@ -380,17 +572,15 @@ def run_full(args):
     args.output_dir.mkdir(exist_ok=True, parents=True)
     (args.output_dir / "simulation_source.py").write_text(Path(__file__).read_text())
     expected_plan = full_plan(args.batch_books, args.dense_shelves, args.motion_speed, args.packed_shelves)
-    phases = expected_plan.copy()
-    if args.probe_shelf:
-        names = [p["name"] for p in phases]
-        phases = [phases[0]] + phases[names.index("blocker_approach") : names.index("right_stow") + 1]
-    if args.probe_high:
-        names = [p["name"] for p in phases]
-        phases = [phases[0]] + phases[names.index("loan_approach") :]
-    if args.stop_after:
-        names = [p["name"] for p in phases]
-        assert args.stop_after in names
-        phases = phases[: names.index(args.stop_after) + 1]
+    from isaaclab_arena_examples.library.vla_scenario import LibraryDemoScenario
+
+    LibraryDemoScenario(
+        loan_row_offset_m=args.loan_row_offset,
+        return_row_offset_m=args.return_row_offset,
+        appearance=args.book_appearance,
+        condition=args.demo_condition,
+    ).apply_plan(expected_plan)
+    phases = select_run_phases(expected_plan, args)
     base_goal = np.array([0.30, 0]) if args.probe_shelf else np.array([-0.18, -2.31])
     if args.probe_high:
         base_goal = np.array([0.30, 1.80])
@@ -400,11 +590,32 @@ def run_full(args):
     events = []
     jaw_events = []
     error = None
+    hybrid_report = None
+    contact_reports = []
     initial_neighbors = {name: pose(b) for name, b in books.items() if name.startswith("Shelf")}
     max_neighbors = 0
+    recorder = None
+    if args.record_vla:
+        from isaaclab_arena_examples.library.vla_recording import LibraryVLARecorder
+
+        recorder = LibraryVLARecorder(args.output_dir, robot, tools, args.dt, capture.stride, metadata)
+        recorder.observe(0)
+        capture.record(0, "initial", force=True, time_s=0.0)
     try:
         for phase in phases:
             name = phase["name"]
+            if policy_entry(args, name):
+                from isaaclab_arena_examples.library.pi05_contact_skill import run_skill
+                from isaaclab_arena_examples.library.pi05_hybrid import run_contact
+
+                runner = run_skill if args.pi05_mode == "contact_only" else run_contact
+                hybrid_report = runner(args, locals())
+                step = hybrid_report["final_step"]
+                if args.pi05_mode == "shelf_all":
+                    break
+                contact_reports.append(hybrid_report)
+                assert hybrid_report["success"], "Contact skill failed; classical continuation blocked."
+                continue
             print("[mobile] " + name, flush=True)
             moving = phase["base"] is not None
             base_pose = robot.data.root_link_pose_w.torch[0].numpy()
@@ -465,6 +676,8 @@ def run_full(args):
                     args.arm_control_period,
                 )
                 wheels.command(base_goal, q, args.dt)
+                if recorder is not None:
+                    recorder.command(step, name)
                 clock[0] = step + 1
                 sim.step(render=False)
                 robot.update(args.dt)
@@ -476,42 +689,20 @@ def run_full(args):
                     t["tool"].update(args.dt)
                     for sensor in t["sensors"]:
                         sensor.update(args.dt)
+                observe_recording(recorder, step + 1, capture.stride)
                 motion_audit.update(step + 1, name)
                 max_neighbors = motion_audit.max_neighbor_displacement_m
-                if step % capture.stride == 0:
-                    base_pose = robot.data.root_link_pose_w.torch[0].numpy()
-                    tool_records = {}
-                    for s, t in tools.items():
-                        matrix = [sensor.data.force_matrix_w.torch[0, 0].numpy() for sensor in t["sensors"]]
-                        forces = {n: [float(np.linalg.norm(m[i])) for m in matrix] for i, n in enumerate(target_names)}
-                        tool_records[s] = dict(
-                            pose=pose(t["tool"]).tolist(),
-                            held=t["held"],
-                            active=t["active"],
-                            forces=forces,
-                            jaw_positions=t["tool"].data.joint_pos.torch[0].tolist(),
-                            jaw_force_limit_N=t["tool"].data.joint_effort_limits.torch[0].tolist(),
-                            arm_joint_positions=robot.data.joint_pos.torch[0, t["arm_joint_ids"]].tolist(),
-                            arm_joint_velocities=robot.data.joint_vel.torch[0, t["arm_joint_ids"]].tolist(),
-                            arm_joint_targets=q[0, t["arm_joint_ids"]].tolist(),
-                        )
-                    neighbor = max(np.linalg.norm(pose(books[n])[:3] - p[:3]) for n, p in initial_neighbors.items())
-                    max_neighbors = max(max_neighbors, float(neighbor))
-                    record = dict(
-                        time_s=(step + 1) * args.dt,
-                        phase=name,
-                        base_pose=base_pose.tolist(),
-                        base_velocity=robot.data.root_com_vel_w.torch[0].tolist(),
-                        book_velocities={n: books[n].data.root_com_vel_w.torch[0].tolist() for n in target_names},
-                        books={n: pose(books[n]).tolist() for n in target_names},
-                        tools=tool_records,
-                        max_neighbor_displacement_m=float(neighbor),
+                capture_step = step + 1 if recorder is not None else step
+                if capture_step % capture.stride == 0:
+                    record = read_motion_record(
+                        robot, books, tools, q, target_names, name, step + 1, args.dt, initial_neighbors
                     )
+                    max_neighbors = max(max_neighbors, record["max_neighbor_displacement_m"])
                     trace.append(record)
-                    capture.record(step, name, record, time_s=record["time_s"])
+                    capture.record(capture_step, name, record, time_s=record["time_s"])
                     if step % round(5 / args.dt) == 0:
                         print(
-                            f"[mobile-state] t={step*args.dt:.1f} {name} base={base_pose[:2].tolist()} "
+                            f"[mobile-state] t={step*args.dt:.1f} {name} base={record['base_pose'][:2]} "
                             f"yaw={base_rotation.as_euler('xyz')[2]:.4f} "
                             f"return_z={record['books']['return_book'][2]:.4f}",
                             flush=True,
@@ -560,14 +751,24 @@ def run_full(args):
                 )
                 + "\n"
             )
-    except (AssertionError, RuntimeError) as caught:
-        error = str(caught)
+    except (AssertionError, RuntimeError, KeyError, TypeError) as caught:
+        import traceback
+
+        traceback.print_exc()
+        error = str(caught) or type(caught).__name__
         print("[mobile] FAILURE " + error, flush=True)
+    finally:
+        if recorder is not None:
+            recorder.close(error=error if error else ("interrupted" if sys.exc_info()[0] else None))
     subscription.unsubscribe()
     final = {n: pose(books[n]).tolist() for n in target_names}
     report = dict(
         success=False,
         error=error,
+        hybrid=hybrid_report,
+        contact_skills=contact_reports,
+        contact_task=args.contact_task,
+        pi05_mode=args.pi05_mode,
         stopped_after=args.stop_after,
         probe_shelf=args.probe_shelf,
         probe_high=args.probe_high,
@@ -624,10 +825,7 @@ def run_full(args):
     capture.save(report)
     (args.output_dir / "result.json").write_text(json.dumps(report, indent=2) + "\n")
     (args.output_dir / "contact_pairs.json").write_text(json.dumps(contacts, indent=2) + "\n")
-    from isaaclab_arena_examples.library.analyze_mobile_spatula import analyze
-
-    verified = analyze(args.output_dir, finalize=True)
-    report.update(success=verified["success"], verification_status="complete")
+    finalize_run_report(args, report)
     print(json.dumps({k: v for k, v in report.items() if k != "trace"}, indent=2), flush=True)
 
 

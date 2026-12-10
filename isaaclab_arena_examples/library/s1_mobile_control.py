@@ -293,7 +293,7 @@ class WheelController:
         robot.write_data_to_sim()
 
 
-def control_tools(robot, tools, q, ik, goal_lift, step, dt, period=0.05):
+def control_tools(robot, tools, q, ik, goal_lift, step, dt, period=0.05, *, sides=("left", "right")):
     """Drive both arm chains and jaws using measured floating-base and tool pose feedback."""
     import numpy as np
     import torch
@@ -306,7 +306,8 @@ def control_tools(robot, tools, q, ik, goal_lift, step, dt, period=0.05):
         base = robot.data.root_link_pose_w.torch[0].numpy()
         base_rotation = Rotation.from_quat(base[3:])
         actual_lift = robot.data.joint_pos.torch[0, lift_id].item()
-        for side, t in tools.items():
+        for side in sides:
+            t = tools[side]
             actual = t["tool"].data.root_link_pose_w.torch[0].numpy()
             t["correction"] = np.clip(t["correction"] + 2 * stride * dt * (t["goal"] - actual[:3]), -0.03, 0.03)
             error = (t["rotation"] * Rotation.from_quat(actual[3:]).inv()).as_rotvec()
@@ -348,13 +349,37 @@ def control_tools(robot, tools, q, ik, goal_lift, step, dt, period=0.05):
                 float(robot.data.joint_vel.torch[0, ids].abs().max().item()),
             )
             q[0, ids] = torch.tensor(angles, dtype=q.dtype)
-    for t in tools.values():
+    for side in sides:
+        t = tools[side]
         tool = t["tool"]
         tq = tool.data.joint_pos.torch.clone()
         ids = [tool.joint_names.index("jaw_left"), tool.joint_names.index("jaw_right")]
         tq[0, ids] = torch.tensor([-t["opening"], t["opening"]], dtype=tq.dtype)
         tool.set_joint_position_target_index(target=tq)
         tool.write_data_to_sim()
+
+
+def validate_tool_alignment(tools, phase):
+    """Require measured tool alignment before entering a tightly stocked row.
+
+    Args:
+        tools: Side-keyed measured tool state and current hold goals.
+        phase: Upcoming phase with an optional require_aligned_tool guard.
+    """
+    if not phase.get("require_aligned_tool"):
+        return
+    import numpy as np
+    from scipy.spatial.transform import Rotation
+
+    from isaaclab_arena_examples.library.dual_spatula_probe import pose
+
+    tool = tools[phase["side"]]
+    actual = pose(tool["tool"])
+    position_error = float(np.linalg.norm(actual[:3] - tool["goal"]))
+    angle_error = float((tool["rotation"] * Rotation.from_quat(actual[3:]).inv()).magnitude())
+    assert (
+        position_error < 0.0015 and angle_error < 0.005
+    ), f"Tool not aligned before row entry: {phase['name']}, errors={position_error:.6f}m/{angle_error:.6f}rad"
 
 
 def prepare_full_phase(robot, tools, books, phase, lift):
@@ -364,6 +389,7 @@ def prepare_full_phase(robot, tools, books, phase, lift):
 
     from isaaclab_arena_examples.library.dual_spatula_probe import pose
 
+    validate_tool_alignment(tools, phase)
     moving = phase["base"] is not None
     base_pose = robot.data.root_link_pose_w.torch[0].numpy()
     base_rotation = Rotation.from_quat(base_pose[3:])
@@ -389,7 +415,9 @@ def prepare_full_phase(robot, tools, books, phase, lift):
             t["rotation"] = Rotation.from_quat(pose(books[book_name])[3:])
         if action == "upright":
             t["rotation"] = Rotation.identity()
-        if phase["xyz"] is not None:
+        if phase.get("tool_displacement") is not None:
+            t["goal"] = t["start"] + np.asarray(phase["tool_displacement"])
+        elif phase["xyz"] is not None:
             goal_book = np.array(phase["xyz"])
             if action == "align":
                 goal_book[1:] = pose(books[book_name])[1:3]
