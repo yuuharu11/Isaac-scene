@@ -475,7 +475,7 @@ def run(args, app):
 
 def main():
     args = parse_args()
-    from isaaclab_arena.utils.isaaclab_utils.simulation_app import SimulationAppContext
+    from isaaclab_arena_examples.library.common.simulation_app import SimulationAppContext
 
     with SimulationAppContext(args) as app:
         run(args, app)

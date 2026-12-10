@@ -833,7 +833,7 @@ def run_full(args):
 def main():
     """Launch the existing non-root physics runtime."""
     args = parse_args()
-    from isaaclab_arena.utils.isaaclab_utils.simulation_app import SimulationAppContext
+    from isaaclab_arena_examples.library.common.simulation_app import SimulationAppContext
 
     with SimulationAppContext(args):
         if args.probe_drive:

@@ -907,7 +907,7 @@ def run(args):
 def main():
     """Launch the existing Isaac Sim runtime for the physical gripper test."""
     args = parse_args()
-    from isaaclab_arena.utils.isaaclab_utils.simulation_app import SimulationAppContext
+    from isaaclab_arena_examples.library.common.simulation_app import SimulationAppContext
 
     with SimulationAppContext(args):
         run(args)

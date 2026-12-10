@@ -628,7 +628,7 @@ def run(args, app, report):
 def main():
     """Start the existing runtime and fail the process if the physical task did not complete."""
     args = parse_args()
-    from isaaclab_arena.utils.isaaclab_utils.simulation_app import SimulationAppContext
+    from isaaclab_arena_examples.library.common.simulation_app import SimulationAppContext
 
     report = {"success": False, "reason": "initialization_failed"}
     args.output_dir.mkdir(parents=True, exist_ok=True)

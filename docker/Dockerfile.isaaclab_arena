@@ -96,27 +96,12 @@ RUN /isaac-sim/python.sh -m pip install msgpack==1.1.0 msgpack-numpy==0.4.8 pyzm
     /isaac-sim/python.sh -m pip install --no-deps --ignore-requires-python -e ${WORKDIR}/submodules/Isaac-GR00T/
 RUN /isaac-sim/python.sh -m pip install av
 
-# openpi remote-client. The pinned commit is read from
-# isaaclab_arena_openpi/docker/OPENPI_COMMIT, which is also consumed by
-# isaaclab_arena_openpi/docker/run_openpi_server.sh when it builds the
-# server image. Sharing the commit keeps the in-container client
-# wire-compatible with the server it talks to.
-COPY isaaclab_arena_openpi/docker/OPENPI_COMMIT /tmp/openpi_commit
-RUN OPENPI_COMMIT=$(tr -d '[:space:]' < /tmp/openpi_commit) && \
-    /isaac-sim/python.sh -m pip install --no-cache-dir \
-    "openpi-client @ git+https://github.com/Physical-Intelligence/openpi@${OPENPI_COMMIT}#subdirectory=packages/openpi-client" && \
-    rm /tmp/openpi_commit
+# openpi remote-client, pinned to the commit the removed isaaclab_arena_openpi package used.
+RUN /isaac-sim/python.sh -m pip install --no-cache-dir \
+    "openpi-client @ git+https://github.com/Physical-Intelligence/openpi@c23745b5ad24e98f66967ea795a07b2588ed6c79#subdirectory=packages/openpi-client"
 
 # Copy the rest of the files
 COPY *.* ${WORKDIR}/
-COPY isaaclab_arena ${WORKDIR}/isaaclab_arena
-COPY isaaclab_arena_cosmos ${WORKDIR}/isaaclab_arena_cosmos
-COPY isaaclab_arena_curobo ${WORKDIR}/isaaclab_arena_curobo
-COPY isaaclab_arena_dreamzero ${WORKDIR}/isaaclab_arena_dreamzero
-COPY isaaclab_arena_g1 ${WORKDIR}/isaaclab_arena_g1
-COPY isaaclab_arena_gr00t ${WORKDIR}/isaaclab_arena_gr00t
-COPY isaaclab_arena_openpi ${WORKDIR}/isaaclab_arena_openpi
-COPY isaaclab_arena_environments ${WORKDIR}/isaaclab_arena_environments
 COPY isaaclab_arena_examples ${WORKDIR}/isaaclab_arena_examples
 COPY docs ${WORKDIR}/docs
 

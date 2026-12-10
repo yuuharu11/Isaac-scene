@@ -12,16 +12,16 @@ pytest suite, or interpret experiment artifacts.
 
 ## Use the checked-out documentation
 
-Before changing state, read `docs/pages/quickstart/installation.rst` from the current checkout. Its
-support table, prerequisites, and commands are the source of truth. If this skill differs from the
-documentation, follow the documentation and report the mismatch.
+Before changing state, read the top-level `README.md` and `./docker/run_docker.sh -h` from the current
+checkout. They are the source of truth. If this skill differs from them, follow them and report the
+mismatch. The upstream Arena packages and installation documents were removed from this repository.
 
 Honor an installation method the user already requested. Otherwise, choose the least restrictive
 supported route:
 
 | Route | Use it when |
 |---|---|
-| Native uv | Default when `uv` is available; supports evaluation, imitation learning, reinforcement learning, and agentic environment generation. |
+| Native uv | Default when `uv` is available. |
 | Docker | Use when requested, when the existing workflow is container-based, or when cuRobo reachability validation is required. |
 
 Do not silently switch routes. Native uv does not provide the optional cuRobo package; use Docker
@@ -59,12 +59,15 @@ Accept the Isaac Sim EULA for launch commands:
 
 ```bash
 OMNI_KIT_ACCEPT_EULA=YES ACCEPT_EULA=Y \
-  .venv/bin/python -c "import isaaclab_arena; print(isaaclab_arena.__file__)"
+  .venv/bin/python -c "import isaaclab_arena_examples; print(isaaclab_arena_examples.__file__)"
 ```
 
-Require the import to resolve from the current checkout. Then run the short zero-action validation
-command documented in `docs/pages/quickstart/installation.rst`, unless the user asks to skip a
-simulation launch.
+Require the import to resolve from the current checkout. Then run the simulation-free tests:
+
+```bash
+.venv/bin/python -m pytest -q isaaclab_arena_examples/library/vla/tests \
+  isaaclab_arena_examples/library/nhc12/tests demos/test_manage.py
+```
 
 ## Docker route
 
@@ -120,22 +123,22 @@ Verify the editable source mount as the host user:
 ```bash
 docker exec "$ARENA_CONTAINER" su $(id -un) -c \
   "cd /workspaces/isaaclab_arena && \
-   /isaac-sim/python.sh -c 'import isaaclab_arena; print(isaaclab_arena.__file__)'"
+   /isaac-sim/python.sh -c 'import isaaclab_arena_examples; print(isaaclab_arena_examples.__file__)'"
 ```
 
-Require a path under `/workspaces/isaaclab_arena/`. Then run the short zero-action validation from
-the installation documentation inside the container, unless the user asks to skip it.
+Require a path under `/workspaces/isaaclab_arena/`. Then run the same simulation-free tests inside the
+container with `/isaac-sim/python.sh -m pytest`, unless the user asks to skip them.
 
 ## Finish
 
 Report the selected route and concrete evidence: interpreter or container, import path, and
-zero-action exit status when run. Treat setup readiness separately from policy success.
+test exit status when run. Treat setup readiness separately from policy success.
 
-Use `dev-container` for contributor bootstrap or forced rebuilds and `run-tests` only when the user
+Use `dev-container` for contributor bootstrap or forced rebuilds and pytest only when the user
 explicitly asks for regression testing. Treat any requested experiment as the next workflow after
 setup; do not absorb its policy, configuration, execution, or artifact checks into this skill.
 
 ## References
 
 - [Evaluation scenarios](evaluations.md)
-- [Installation workflow](../../../docs/pages/quickstart/installation.rst)
+- [Repository guide](../../../README.md)

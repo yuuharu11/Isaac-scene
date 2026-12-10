@@ -1,6 +1,6 @@
 # Isaac-scene
 
-Isaac Lab-Arena を土台に、Galbot S1 や Yaskawa NHC12 を使った操作デモを追加している
+Isaac Lab-Arena（release/0.3.0）から出発し、Galbot S1 や Yaskawa NHC12 を使った操作デモを追加している
 開発用リポジトリです。上流（isaac-sim/IsaacLab-Arena）の公式リポジトリでは
 ありません。
 
@@ -66,22 +66,19 @@ Isaac Lab-Arena を土台に、Galbot S1 や Yaskawa NHC12 を使った操作デ
 | `outputs/library-pi05-contact/` | 接触区間だけπ0.5に任せる試験（学習済みモデル約9 GB を含む） |
 | `outputs/assets/` | 描画用の素材 |
 
-### 上流 Isaac Lab-Arena のもの（基本は触らない）
+### 開発環境・設定（基本は触らない）
 
 | 場所 | 何が入っているか |
 | --- | --- |
-| `isaaclab_arena/` | Arena本体。図書館デモは起動処理（`SimulationAppContext`）だけを使用 |
-| `isaaclab_arena_environments/` | 上流の環境定義 |
-| `isaaclab_arena_examples/` の `library`・`legacy` 以外 | 上流のサンプルとテスト |
-| `isaaclab_arena_g1/` `_gr00t/` `_openpi/` `_cosmos/` `_curobo/` `_dreamzero/` | 上流の拡張パッケージ（ロボット・ポリシー連携） |
-| `docker/` | 開発コンテナ。デモの実行環境もここで作る |
-| `docs/`（`library/` 以外） | 上流のSphinxドキュメント |
-| `osmo/` | 上流のクラウド評価ワークフロー |
-| `skills/` `.agents/` `.claude/` | AIエージェント用の手順書 |
-| `tools/` | pre-commit用の補助スクリプト |
+| `docker/` | 開発コンテナの作成・起動スクリプト |
 | `submodules/` | Isaac Lab・GR00T（コンテナ内で使用） |
+| `pyproject.toml` `uv.lock` | Pythonの依存関係 |
+| `skills/` `.agents/` `.claude/` | AIエージェント用の手順書（環境構築・コンテナ操作・コミット） |
+| `tools/` `.pre-commit-config.yaml` | コミット前の自動整形・著作権表記チェック |
 
-上流のフォルダは容量が小さく（合計約12 MB）、消すとDocker環境の作り直しや上流の取り込み時の競合が起きるため残しています。
+上流 Isaac Lab-Arena から引き継いだ本体・拡張パッケージ（G1、GR00T、OpenPI など）・環境定義・ドキュメントは、
+使っていないため2026-12-10に削除しました。必要になったら `main` ブランチか Git の履歴から戻せます。
+Isaac Sim の起動処理だけは `library/common/simulation_app.py` に取り込んでいます。
 
 ### その他のローカルフォルダ
 
@@ -107,7 +104,6 @@ python -m pytest -q \
 
 ## 注意
 
-- 土台の Isaac Lab-Arena は alpha（v0.3）で、API は変更されることがあります。
 - 追加サンプルは固定条件のデモです。摩擦把持、障害物回避、未知の物体配置への
   対応を保証するものではありません。
 - 上流側の問題は上流リポジトリへ、このリポジトリの追加分への問い合わせは

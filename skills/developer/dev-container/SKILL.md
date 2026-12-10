@@ -74,6 +74,6 @@ interactive `python` alias.
 
 ## Hand off
 
-- Use `run-tests` for pytest regression testing.
+- Run pytest inside the container for regression testing.
 - Run pre-commit hooks on the host when requested.
 - Use `commit-and-pr` only when the user asks to commit, push, or open a pull request.

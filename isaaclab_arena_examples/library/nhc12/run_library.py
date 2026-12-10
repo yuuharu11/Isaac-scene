@@ -32,7 +32,7 @@ def placement_ok(book, pose, velocity, released):
 
 
 if TYPE_CHECKING:
-    from isaaclab_arena.utils.isaaclab_utils.simulation_app import SimulationAppContext
+    from isaaclab_arena_examples.library.common.simulation_app import SimulationAppContext
 
 
 def parse_args() -> argparse.Namespace:
@@ -246,7 +246,7 @@ def run(args: argparse.Namespace, app: SimulationAppContext, report: dict) -> No
 def main() -> None:
     """Launch Kit, save success or failure, and return a nonzero exit status on failure."""
     args = parse_args()
-    from isaaclab_arena.utils.isaaclab_utils.simulation_app import SimulationAppContext
+    from isaaclab_arena_examples.library.common.simulation_app import SimulationAppContext
 
     report = {
         "success": False,

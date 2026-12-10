@@ -4,7 +4,7 @@ This file provides guidance to AI coding agents (Claude Code, OpenAI Codex, etc.
 
 ## Project
 
-Isaac Lab-Arena is a composable environment-creation and policy-evaluation library for robotics simulation, built on Isaac Sim 6.0 and Isaac Lab 3.0 Beta. Status: alpha (`v0.2.x`); APIs are unstable. `main` is the active development branch.
+Isaac-scene: Galbot S1 library manipulation demos and VLA / pi05 experiments, built on Isaac Sim 6.0 and Isaac Lab 3.0 Beta. The repository started from Isaac Lab-Arena `release/0.3.0`; the unused Arena packages were removed, and the demos depend on Isaac Lab directly. The development container is still built from `docker/`.
 
 ## Skill library
 
@@ -35,12 +35,13 @@ Lint and format tooling (`pre-commit` and the hooks it runs — black, flake8, i
 
 ## Repository layout
 
-- `isaaclab_arena/` — core package: `tasks/`, `policy/`, `evaluation/`, `embodiments/`, `scene/`, `assets/`, `tests/`
-- `isaaclab_arena_environments/`, `isaaclab_arena_examples/`, `isaaclab_arena_g1/`, `isaaclab_arena_gr00t/` — first-party extension packages
+- `isaaclab_arena_examples/library/` — library demos: `s1/` (active), `vla/` (VLA recording and pi05), `common/`, `robots/`, `probes/`, `reference/`, `nhc12/`
+- `isaaclab_arena_examples/legacy/` — retired demos (bento)
+- `demos/` — demo catalog and the generator of `outputs/README.md`
+- `docs/library/` — VLA and pi05 specifications (Japanese)
 - `docker/` — container build and run scripts
-- `submodules/` — vendored dependencies (IsaacLab, Isaac-GR00T, …)
-- `osmo/` — OSMO policy-runner workflow
-- `docs/` — Sphinx documentation
+- `submodules/` — vendored dependencies (IsaacLab, Isaac-GR00T)
+- `outputs/` (git-ignored) — videos, measured runs and checkpoints; `data/` is shared with other users and read-only
 
 ## Coding style
 
@@ -60,34 +61,11 @@ Lint and format tooling (`pre-commit` and the hooks it runs — black, flake8, i
 
 ## Conventions
 
-### Wrapped Environment
-
-`ArenaEnvBuilder.make_registered()` returns the gym-wrapped env (not the base env). Use `env.unwrapped` explicitly to access Isaac Lab-specific attributes (`cfg`, `device`, `step_dt`, etc.) that are not forwarded by gymnasium's `OrderEnforcing` wrapper:
-
-```python
-env = arena_builder.make_registered()   # wrapped env
-env.step(actions)                       # goes through OrderEnforcing
-env.unwrapped.cfg                       # access Isaac Lab config
-env.unwrapped.device                    # access Isaac Lab device
-```
-
 ### Writing Tests
 
-Simulation tests use an inner/outer function pattern to handle Isaac Sim's process lifecycle:
-
-```python
-def _test_foo(simulation_app):  # runs inside SimulationApp
-    from isaaclab_arena.X import Y  # deferred imports after sim init
-    ...
-    return True  # indicates pass
-
-def test_foo():  # pytest-visible outer function
-    result = run_function_with_persistent_simulation_app(_test_foo)
-    assert result
-```
-
-- **Don't** call CLI paths that may invoke `sys.exit`—such as argparse `--help`, invalid arguments, or `parser.error()`—directly inside pytest. After Isaac Sim starts, catching `SystemExit` still leaves Kit shutdown queued.
-- **Instead**, run the CLI with `subprocess.run([TestConstants.python_path, ...])` and assert the child result. Use `with_subprocess` only when the child starts Isaac Sim; the marker does not create a child process.
+- Keep tests next to the code they check (`<package>/tests/`), and prefer tests that run without Isaac Sim.
+- Simulation entry points open Isaac Sim with `isaaclab_arena_examples.library.common.simulation_app.SimulationAppContext`.
+- **Don't** call CLI paths that may invoke `sys.exit` directly inside pytest after Isaac Sim starts; run them with `subprocess.run` and assert the child result.
 
 ## Boundaries
 
