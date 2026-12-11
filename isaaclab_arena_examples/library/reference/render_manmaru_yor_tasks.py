@@ -5,8 +5,8 @@
 
 """Render a measured Manmaru YOR two-arm shelving run as a multi-camera video.
 
-The main view switches between a chase camera and fixed close-ups per phase. Side panels show a room overview,
-a camera on the mast between the arms looking down at the work area, and a wrist camera on each gripper.
+The main view switches between a chase camera and fixed close-ups per phase, cross-fading at each cut. Side panels
+show a camera on the mast between the arms looking down at the work area and a wrist camera on each gripper.
 """
 
 import argparse
@@ -22,38 +22,15 @@ from isaaclab_arena_examples.library.reference.manmaru_yor_library_scene import 
 )
 from isaaclab_arena_examples.library.robots.manmaru_yor_robot import TORSO_BODY
 
-LABELS = {
-    "start": "Manmaru YOR (YOR base + 2x reBot B601) | two-arm shelving from a book trolley",
-    "ready_arm": "Set the {arm} arm to its work pose",
-    "drive_to_trolley": "Drive to the book trolley",
-    "insert_jaws": "Slide the open {arm} jaws around the book",
-    "grip": "Close the {arm} gripper",
-    "lift_book": "Lift the book clear of the trolley",
-    "back_off": "Back away from the trolley",
-    "tuck_book": "Tuck the held book in close to the body",
-    "drive_to_gap": "Drive to the gap: too narrow for the held book",
-    "insert_paddle": "Slide the closed {arm} gripper into the gap",
-    "push_books": "Push the loose books aside to widen the gap",
-    "withdraw": "Back the {arm} gripper out of the shelf",
-    "stow_arm": "Fold the {arm} arm",
-    "untuck_book": "Bring the book back to the work pose",
-    "lower_to_slot": "Lower the book to the shelf",
-    "align_with_gap": "Line the book up with the widened gap",
-    "insert_book": "Slide the book into the gap",
-    "release": "Open the {arm} gripper",
-    "leave": "Move away",
-    "done": "Book shelved: the left arm made room, the right arm put it in",
-}
-"""Caption for each phase (the part after the stage prefix)."""
 STAGES = {
-    "pick": ("1/3 Take the book from the trolley", "right"),
-    "gap": ("2/3 Widen the gap", "left"),
-    "shelve": ("3/3 Shelve the book", "right"),
+    "pick": "1/3  Take the book from the trolley",
+    "gap": "2/3  Widen the gap with the left arm",
+    "shelve": "3/3  Shelve the book with the right arm",
 }
-"""Caption prefix and working arm of each stage."""
+"""Short title shown for each stage."""
 GAP_Y = GAP_LOW + GAP_WIDTH / 2
 CLOSE_UPS = {
-    "trolley": ((1.70, TROLLEY_BOOK[1] - 0.35, TROLLEY_BOOK[2] + 0.58), (TROLLEY_BOOK[0] - 0.08, TROLLEY_BOOK[1], 0.95)),
+    "trolley": ((0.40, TROLLEY_BOOK[1] - 0.95, 1.50), (0.72, TROLLEY_BOOK[1] + 0.05, 0.95)),
     "gap": ((0.95, GAP_Y + 0.42, 1.42), (1.33, GAP_Y + 0.02, 0.93)),
     "slot": ((0.95, SHELVE_SLOT[1] - 0.40, 1.42), (1.33, SHELVE_SLOT[1], 0.93)),
 }
@@ -65,21 +42,15 @@ CLOSE_UP_PHASES = {
     "shelve/withdraw": "slot",
 }
 """Phases shown by a close-up; every other phase uses the chase camera."""
-CAMERA_NAMES = {"chase": "chase camera", "trolley": "trolley camera", "gap": "gap camera", "slot": "shelf camera"}
-OVERVIEW = ((-2.3, -0.35, 3.7), (0.95, -0.35, 0.55), 58.0)
-"""Overview eye, target and field of view."""
+CUT_FADE_S = 0.4
+"""Cross-fade length of the main view at a camera cut."""
 WIDTH, HEIGHT = 1280, 720
-MAIN = (0, 0, 960, 540)
-PANELS = {
-    "overview": (960, 0, 320, 270),
-    "mast": (960, 270, 320, 270),
-    "left_wrist": (0, 540, 320, 180),
-    "right_wrist": (320, 540, 320, 180),
-}
+MAIN = (0, 0, 960, 720)
+PANELS = {"mast": (960, 0, 320, 240), "left_wrist": (960, 240, 320, 240), "right_wrist": (960, 480, 320, 240)}
 """Panel positions and sizes (x, y, width, height) in the frame."""
-PANEL_TITLES = {"overview": "overview", "mast": "mast camera (between the arms)", "left_wrist": "left wrist camera",
-                "right_wrist": "right wrist camera"}
-
+PANEL_TITLES = {"mast": "mast camera", "left_wrist": "left wrist", "right_wrist": "right wrist"}
+BACKGROUND = (0.42, 0.40, 0.37)
+"""Linear colour behind the open sides of the room, close to the walls instead of a bright void."""
 
 def body_index(scene, suffix):
     """Return the index of the captured body whose path ends with suffix."""
@@ -124,21 +95,18 @@ def robot_cameras(scene, poses):
     for side in ("left", "right"):
         link = poses[body_index(scene, f"{side}_link6")]
         approach = Rotation.from_quat(link[3:7]).apply([0.0, 0.0, 1.0])
-        eye = link[:3] + 0.02 * approach + [0.0, 0.0, 0.075]
-        target = link[:3] + 0.27 * approach
+        # Sit just past the gripper housing so only the jaw tips stay in the lower edge of the view.
+        eye = link[:3] + 0.07 * approach + [0.0, 0.0, 0.06]
+        target = link[:3] + 0.40 * approach - [0.0, 0.0, 0.03]
         if abs((target - eye)[2]) > 0.95 * np.linalg.norm(target - eye):
             target = target + [0.05, 0.0, 0.0]
         cameras[f"{side}_wrist"] = (eye, target)
     return cameras
 
 
-def caption(phase):
-    """Return the caption for a phase name such as "gap/push_books"."""
-    stage, _, step = phase.rpartition("/")
-    if not stage:
-        return LABELS.get(step, step)
-    title, arm = STAGES[stage]
-    return f"{title} ({arm} arm) | " + LABELS.get(step, step).format(arm=arm)
+def stage_title(phase):
+    """Return the short stage title for a phase name such as "gap/push_books", or "" outside the stages."""
+    return STAGES.get(phase.partition("/")[0], "") if "/" in phase else ""
 
 
 def main():
@@ -155,50 +123,56 @@ def main():
     directory = args.capture_dir
     report = json.loads((directory / "result.json").read_text())
     fps = json.loads((directory / "capture.json").read_text())["sampling_fps"]
-    font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 19)
-    small = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 14)
+    font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 20)
+    small = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 13)
     with np.load(directory / "scene.npz", allow_pickle=False) as scene:
         main_view = LibraryRenderer(scene, MAIN[2], MAIN[3])
+        main_view.mobile_index = None
         panels = {}
         for name, (_, _, w, h) in PANELS.items():
             panels[name] = LibraryRenderer(scene, w, h)
             panels[name].mobile_index = None
-            panels[name].fov = 58.0 if name == "overview" else 72.0
-        panels["overview"].camera_eye, panels["overview"].camera_target = list(OVERVIEW[0]), list(OVERVIEW[1])
-        panels["overview"].set_camera()
+            panels[name].fov = 70.0
+        for renderer in (main_view, *panels.values()):
+            renderer.background = renderer.torch.tensor(BACKGROUND, device="cuda")
         eyes, targets, fovs, names = main_cameras(scene)
-        torso = body_index(scene, TORSO_BODY)
+        cuts = [i for i in range(1, len(names)) if names[i] != names[i - 1]]
+        fade = max(1, round(CUT_FADE_S * fps))
 
-        def label(draw, x, y, text):
-            draw.rectangle((x, y, x + 8 + small.getlength(text), y + 20), fill=(22, 29, 34))
-            draw.text((x + 4, y + 2), text, font=small, fill=(240, 244, 247))
+        def label(draw, x, y, text, typeface=small, pad=4):
+            box = draw.textbbox((x + pad, y + pad), text, font=typeface)
+            draw.rounded_rectangle((x, y, box[2] + pad, box[3] + pad), radius=4, fill=(20, 24, 28))
+            draw.text((x + pad, y + pad), text, font=typeface, fill=(238, 241, 244))
+
+        def main_image(camera, poses):
+            main_view.camera_eye, main_view.camera_target = eyes[camera].tolist(), targets[camera].tolist()
+            main_view.fov = fovs[camera]
+            main_view.set_camera()
+            return main_view.render(poses).astype(np.float32)
 
         def frame(index):
             poses = scene["poses"][index]
-            image = Image.new("RGB", (WIDTH, HEIGHT), (22, 29, 34))
-            main_view.camera_eye, main_view.camera_target = eyes[index].tolist(), targets[index].tolist()
-            main_view.fov = fovs[index]
-            main_view.set_camera()
-            image.paste(Image.fromarray(main_view.render(poses)), MAIN[:2])
+            image = Image.new("RGB", (WIDTH, HEIGHT), (20, 24, 28))
+            view = main_image(index, poses)
+            cut = max((c for c in cuts if c <= index), default=None)
+            if cut is not None and index - cut < fade:
+                weight = (index - cut + 1) / (fade + 1)
+                view = weight * view + (1 - weight) * main_image(cut - 1, poses)
+            image.paste(Image.fromarray(view.round().astype(np.uint8)), MAIN[:2])
             for name, (eye, target) in robot_cameras(scene, poses).items():
                 panels[name].camera_eye, panels[name].camera_target = list(eye), list(target)
                 panels[name].set_camera()
-            for name, (x, y, _, _) in PANELS.items():
+                x, y = PANELS[name][:2]
                 image.paste(Image.fromarray(panels[name].render(poses)), (x, y))
             draw = ImageDraw.Draw(image)
             for name, (x, y, w, h) in PANELS.items():
-                draw.rectangle((x, y, x + w - 1, y + h - 1), outline=(22, 29, 34), width=2)
+                draw.rectangle((x, y, x + w - 1, y + h - 1), outline=(20, 24, 28), width=2)
                 label(draw, x + 6, y + 6, PANEL_TITLES[name])
-            label(draw, 8, 8, CAMERA_NAMES[names[index]])
-            phase = str(scene["phases"][index])
-            title = caption(phase)
+            title = stage_title(str(scene["phases"][index]))
             if not report["success"]:
-                title = "UNVERIFIED TRIAL | " + title
-            stage, step = title.split(" | ", 1) if " | " in title else (title, "")
-            text = (f"{stage}\n{step}\nMounting plate Z {poses[torso, 2]:.2f} m | t={scene['times'][index]:.1f}s | "
-                    "real time\nFriction grasp, measured PhysX poses\n"
-                    "Base hovers 3 mm on root-velocity commands;\nswerve wheels animated")
-            draw.multiline_text((656, 548), text, font=font, fill=(240, 244, 247), spacing=4)
+                title = "UNVERIFIED TRIAL  " + title
+            if title:
+                label(draw, 14, HEIGHT - 44, title, font, pad=7)
             return np.asarray(image)
 
         for phase in dict.fromkeys(str(p) for p in scene["phases"]):
