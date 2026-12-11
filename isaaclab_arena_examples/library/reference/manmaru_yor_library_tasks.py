@@ -3,16 +3,22 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-"""Manmaru YOR two-arm shelving: take a book from the trolley, widen a gap on the shelf, and slide the book in.
+"""Manmaru YOR library tasks: shelve a returned book with two arms, or fetch a requested book to the counter.
 
-The right reBot gripper picks the book from the book trolley beside bookcase A and tucks it close to the body.
-The left gripper, closed into a narrow paddle, enters a gap that is too narrow for the held book and slides the
-loose neighbouring books aside. The right arm then slides the book into the widened gap. Grippers hold by
-friction only. The base is a floating, gravity-free articulation that hovers 3 mm above the floor and follows a
-holonomic path through root velocity commands (the swerve modules are steered and spun to match but do not carry
-load). The base only travels with both arms folded; once it stands in front of the trolley or the shelf, the
-working arm reaches straight forward along a Cartesian path solved by continuation, and draws back before the base
-moves again.
+shelve: the right reBot gripper picks the book from the book trolley beside bookcase A and tucks it close to the
+body. The left gripper, closed into a narrow paddle, enters a gap that is too narrow for the held book and slides
+the loose neighbouring books aside. The right arm then slides the book into the widened gap.
+
+fetch_far / fetch_low: the robot leaves the counter, drives down the aisle to the bookcase holding the requested
+book, grips the part of the book that sticks out of its row, slides it out along the shelf and carries it back to
+stand it in the checkout box. fetch_far takes it from the top shelf of the farthest bookcase; fetch_low from the
+bottom shelf, below the reach of a level gripper, so the gripper tilts down while the jaws stay level.
+
+Grippers hold by friction only. The base is a floating, gravity-free articulation that hovers 3 mm above the
+floor and follows a holonomic path through root velocity commands (the swerve modules are steered and spun to
+match but do not carry load). The base only travels with both arms folded; once it stands in front of its
+target, the working arm reaches straight forward along a Cartesian path solved by continuation, and draws back
+before the base moves again. Each task is a separate run and video.
 """
 
 import argparse
@@ -22,10 +28,15 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from isaaclab_arena_examples.library.reference.manmaru_yor_library_scene import (
+    BOX_HALF,
+    CHECKOUT_BOOK,
+    COUNTER_TOP,
+    FAR_BOOK,
     FLOOR_Z,
     GAP_LOW,
     GAP_WIDTH,
     LEVELS,
+    LOW_BOOK,
     NEIGHBOUR_HEIGHTS,
     PUSH,
     SHELVE_SLOT,
@@ -42,8 +53,10 @@ from isaaclab_arena_examples.library.robots.manmaru_yor_robot import (
     WHEEL_RADIUS,
 )
 
-BOOKS = ("trolley_book", *(f"neighbour{i}" for i in range(len(NEIGHBOUR_HEIGHTS))))
-"""Dynamic books: the one to shelve and the loose neighbours the helper arm pushes."""
+NEIGHBOURS = tuple(f"neighbour{i}" for i in range(len(NEIGHBOUR_HEIGHTS)))
+"""Loose books the helper arm pushes in the shelve task."""
+BOOKS = ("trolley_book", *NEIGHBOURS, "far_book", "low_book")
+"""Dynamic books in the scene."""
 ARM_JOINTS = {"left": LEFT_ARM_JOINTS, "right": RIGHT_ARM_JOINTS}
 SIDE_SIGN = {"right": 1.0, "left": -1.0}
 HOVER = 0.003
@@ -60,12 +73,30 @@ CARRY_TCP_Z = 1.16
 """Tool height while carrying: the book bottom clears the other trolley books."""
 TUCK = (0.25, -0.26, 0.25)
 """Right tool centre while the helper works: the held book stays 5 cm in front of the bookcase."""
+PITCHED_TUCK = (0.28, -0.26, 0.05)
+"""Right tool centre while carrying with the gripper tilted down."""
 PUSH_TCP = (1.325, 0.08)
 """Helper tool centre X and height above the shelf board while pushing the loose books."""
 FINGER_FORCE = 20.0
 """Finger force limit in newtons (the URDF lists 8 N); with rubber pads this holds the cantilevered book."""
 PAD_FRICTION = 1.5
 """Static and dynamic friction of the finger pads (averaged with the book's 0.5)."""
+FETCH_GRIP_DEPTH = 0.04
+"""Book centre ahead of the tool centre when fetching: the jaws hold the protruding part, 2 cm clear of the row."""
+PULL = 0.17
+"""Distance the requested book is slid out of its row."""
+AISLE_X = 0.30
+"""Base X while driving along the aisle between the counter and the bookcases."""
+CARRY_LIFT = 0.30
+"""Lift while carrying a fetched book."""
+PITCHED_CARRY_LIFT = 0.50
+"""Lift while carrying with the gripper tilted down; the tucked book then rides above the counter top."""
+BOX_CLEARANCE = 0.08
+"""Extra tool height over the standing height in the box, so the book bottom clears the box walls."""
+LOW_PITCH = 30.0
+"""Downward gripper tilt (degrees) for the bottom shelf, below the reach of a level gripper."""
+LOW_REACH_X = 0.40
+"""Forward tool-centre offset of the tilted work pose."""
 REACH = 0.22
 """Distance the tool centre travels straight forward from the drawn-back pose to the work pose."""
 STOW = {"left": (0.22, 0.24, 0.02), "right": (0.22, -0.24, 0.02)}
@@ -90,139 +121,287 @@ def plate_offset(ik):
     return float(ik.link_pose("mounting_plate", {})[2, 3])
 
 
-def plan(ik):
-    """Return the timed segments of the two-arm shelving task.
+def pitched(degrees):
+    """Return a forward approach direction tilted down by the given angle."""
+    angle = np.radians(degrees)
+    return (float(np.cos(angle)), 0.0, float(-np.sin(angle)))
+
+
+class Planner:
+    """Build timed segments; the base only travels while the arms hold still.
+
+    Each arm has a work pose: a tool centre relative to the mounting plate and an approach direction. The arm
+    reaches it straight forward from a drawn-back pose along a Cartesian path solved by continuation, which keeps
+    the elbow-up branch and a level jaw stroke.
+    """
+
+    def __init__(self, ik, base, lift):
+        self.ik = ik
+        self.z0 = FLOOR_Z + HOVER
+        self.plate0 = plate_offset(ik)
+        self.base, self.lift = tuple(base), lift
+        self.segments = []
+        """Planned segments in order."""
+        self.work = {}
+        self.approach = {side: (1.0, 0.0, 0.0) for side in ARM_JOINTS}
+        self.q_work = {}
+        self.q = {side: self.stow_q(side, lift) for side in ARM_JOINTS}
+        self.tcp = dict(STOW)
+        for side in ARM_JOINTS:
+            self.set_work(side, (WORK_REACH[0], SIDE_SIGN[side] * WORK_REACH[1], WORK_REACH[2]))
+        self.initial = {LIFT_JOINTS[0]: lift}
+        """Initial joint targets by name."""
+        for side, names in ARM_JOINTS.items():
+            self.initial.update(dict(zip(names, map(float, self.q[side]))))
+
+    def stow_q(self, side, lift):
+        """Return the joints of the folded travel pose."""
+        goal = np.array(STOW[side]) + [0, 0, self.plate0 + lift]
+        q, error = self.ik.solve(side, goal, lift)
+        assert error < 0.003, f"Stow unreachable: {side} {error:.4f}"
+        return q
+
+    def set_work(self, side, tcp, approach=(1.0, 0.0, 0.0)):
+        """Set the work pose of one arm (tool centre relative to the plate) and solve it from home."""
+        q, error = self.ik.solve(side, np.array(tcp) + [0, 0, self.plate0], 0.0, approach=approach, restarts=0)
+        assert error < 0.002, f"{side} work pose {tcp} unreachable ({error:.4f} m)"
+        self.work[side], self.q_work[side] = tuple(tcp), q
+
+    def lift_for(self, tcp_z, side="right"):
+        """Return the lift that puts the work-pose tool centre at a world height."""
+        lift = tcp_z - self.z0 - self.plate0 - self.work[side][2]
+        assert 0.0 <= lift <= 0.6, f"Tool height {tcp_z:.3f} m needs lift {lift:.3f}"
+        return lift
+
+    def base_for(self, point, side, depth=0.0):
+        """Return the base position that puts the work-pose tool centre depth behind a point (X, Y)."""
+        return (point[0] - depth - self.work[side][0], point[1] - self.work[side][1])
+
+    def reach_tcp(self, side, y=0.0):
+        """Return the tool centre drawn back REACH from the work pose, at the same height."""
+        x, wy, z = self.work[side]
+        return (x - REACH, wy + y, z)
+
+    def move(self, phase, duration, base=None, lift=None, fingers=None, settle=0.0):
+        """Append a base, lift and finger motion with the arms held."""
+        base = self.base if base is None else tuple(base)
+        lift = self.lift if lift is None else lift
+        self.segments.append(Segment(phase, duration, base, lift, {}, fingers or {}, settle))
+        self.base, self.lift = base, lift
+
+    def joint_move(self, phase, duration, side, q, tcp, lift=None, fingers=None):
+        """Append a joint-space move of one arm, optionally with lift and finger changes."""
+        lift = self.lift if lift is None else lift
+        path = np.linspace(self.q[side], q, 25)
+        self.segments.append(Segment(phase, duration, self.base, lift, {side: path}, fingers or {}))
+        self.q[side], self.tcp[side], self.lift = q, tuple(tcp), lift
+
+    def solve_path(self, side, start, goal, q, label):
+        """Return joints along a straight tool-centre line, continued from q with the current approach."""
+        path = [q]
+        for s in np.linspace(0.0, 1.0, 49)[1:]:
+            point = np.array(start) + (np.array(goal) - start) * s + [0, 0, self.plate0]
+            q, error = self.ik.solve(side, point, 0.0, approach=self.approach[side], seed=path[-1], restarts=0)
+            assert error < 0.002, f"{label}: tool centre {goal} unreachable ({error:.4f} m)"
+            assert np.abs(q - path[-1]).max() < 0.25, f"{label}: IK branch jump"
+            path.append(q)
+        return np.array(path)
+
+    def ready(self, phase, duration, side, fingers=None, approach=(1.0, 0.0, 0.0)):
+        """Swing one arm from wherever it is to its drawn-back pose in front of the work pose."""
+        self.approach[side] = approach
+        tcp = self.reach_tcp(side)
+        q = self.solve_path(side, self.work[side], tcp, self.q_work[side], phase)[-1]
+        self.joint_move(phase, duration, side, q, tcp, fingers=fingers)
+
+    def cart_move(self, phase, duration, side, goal, settle=0.0):
+        """Append a straight tool-centre path of one arm (relative to the plate)."""
+        path = self.solve_path(side, self.tcp[side], goal, self.q[side], phase)
+        self.segments.append(Segment(phase, duration, self.base, self.lift, {side: path}, {}, settle))
+        self.q[side], self.tcp[side] = path[-1], tuple(goal)
+
+    def stow(self, phase, side, fingers=None):
+        """Fold one arm into the travel pose, raising the lift slightly."""
+        lift = self.lift + 0.04
+        self.joint_move(phase, 2.5, side, self.stow_q(side, lift), STOW[side], lift=lift, fingers=fingers)
+        self.approach[side] = (1.0, 0.0, 0.0)
+
+
+def plan_shelve(p):
+    """Take the trolley book, widen the shelf gap with the left arm, and shelve the book with the right arm."""
+    work = p.work
+    p.move("start", 1.5, fingers={"left": OPEN, "right": OPEN})
+    # Right arm takes the book from the trolley and tucks it in.
+    p.move("pick/drive_to_trolley", 4.5, base=p.base_for(TROLLEY_BOOK, "right", GRIP_DEPTH), settle=0.3)
+    p.move("pick/set_height", 2.0, lift=p.lift_for(TROLLEY_BOOK[2] + GRIP_ABOVE_CENTRE))
+    p.ready("pick/ready_arm", 2.5, "right")
+    p.cart_move("pick/reach", 2.5, "right", work["right"], settle=0.5)
+    p.move("pick/grip", 1.5, fingers={"right": SQUEEZE}, settle=0.5)
+    p.move("pick/lift_book", 2.0, lift=p.lift_for(CARRY_TCP_Z))
+    p.cart_move("pick/retract", 2.0, "right", p.reach_tcp("right"))
+    p.cart_move("pick/tuck_book", 2.0, "right", TUCK)
+    p.move("pick/lower_lift", 2.0, lift=p.lift_for(LEVELS[2] + PUSH_TCP[1]))
+    # Left arm closes into a paddle, enters the narrow gap and slides the loose books aside.
+    gap = p.base_for((PUSH_TCP[0], GAP_LOW + GAP_WIDTH / 2), "left")
+    p.move("gap/drive_to_gap", 3.5, base=(0.30, gap[1]))
+    p.move("gap/approach_shelf", 3.5, base=gap, settle=0.3)
+    p.ready("gap/ready_arm", 2.5, "left", fingers={"left": SQUEEZE})
+    p.cart_move("gap/insert_paddle", 3.0, "left", work["left"], settle=0.5)
+    wx, wy, wz = work["left"]
+    p.cart_move("gap/push_books", 3.5, "left", (wx, wy + PUSH, wz), settle=0.5)
+    p.cart_move("gap/withdraw", 2.5, "left", p.reach_tcp("left", PUSH))
+    p.stow("gap/stow_arm", "left", fingers={"left": OPEN})
+    # Right arm slides the book into the widened gap.
+    p.move("shelve/drive_to_slot", 3.5, base=p.base_for(SHELVE_SLOT, "right", GRIP_DEPTH), settle=0.3)
+    p.cart_move("shelve/untuck_book", 2.5, "right", p.reach_tcp("right"))
+    # Book bottom 8 mm above the shelf board before sliding in.
+    p.move("shelve/set_height", 2.0, lift=p.lift_for(SHELVE_SLOT[2] + GRIP_ABOVE_CENTRE + 0.008))
+    p.cart_move("shelve/insert_book", 4.5, "right", work["right"], settle=0.5)
+    p.move("shelve/release", 1.5, fingers={"right": OPEN}, settle=0.5)
+    p.cart_move("shelve/withdraw", 2.5, "right", p.reach_tcp("right"))
+    p.stow("shelve/stow_arm", "right")
+    p.move("leave", 3.0, base=(p.base[0] - 0.30, p.base[1]))
+    p.move("done", 2.0)
+
+
+def plan_fetch(p, book, pitch, reach_x):
+    """Pull a protruding book from its shelf, carry it down the aisle and stand it in the checkout box.
+
+    Args:
+        p: Planner at the counter.
+        book: Book centre on the shelf.
+        pitch: Downward tilt of the gripper in degrees (the jaw stroke stays level, so the book stays upright).
+        reach_x: Forward tool-centre offset of the work pose from the base.
+    """
+    grip_z = book[2] + GRIP_ABOVE_CENTRE
+    # Lowest lift that reaches the grip height, so low shelves need the least forward lean.
+    lift = float(np.clip(grip_z - p.z0 - p.plate0 - WORK_REACH[2], 0.02, 0.6))
+    p.set_work("right", (reach_x, WORK_REACH[1], grip_z - p.z0 - p.plate0 - lift), pitched(pitch))
+    p.move("start", 1.5, fingers={"left": OPEN, "right": OPEN})
+    shelf = p.base_for(book, "right", FETCH_GRIP_DEPTH)
+    p.move("fetch/drive_to_aisle", 2.5, base=(AISLE_X, p.base[1]))
+    p.move("fetch/drive_to_shelf", 7.0, base=(AISLE_X, shelf[1]))
+    p.move("fetch/approach_shelf", 2.5, base=shelf, settle=0.3)
+    p.move("fetch/set_height", 2.0, lift=lift)
+    p.ready("fetch/ready_arm", 2.5, "right", approach=pitched(pitch))
+    p.cart_move("fetch/reach", 2.5, "right", p.work["right"], settle=0.5)
+    p.move("fetch/grip", 1.5, fingers={"right": SQUEEZE}, settle=0.5)
+    wx, wy, wz = p.work["right"]
+    # Slide the book out along the shelf, raised a few millimetres so it does not drag on the board.
+    p.cart_move("fetch/pull_out", 3.0, "right", (wx - PULL, wy, wz + 0.006), settle=0.3)
+    p.move("fetch/raise_book", 2.5, lift=max(lift, CARRY_LIFT if pitch == 0 else PITCHED_CARRY_LIFT))
+    # The checkout work pose keeps the tilt, so the held book stays upright.
+    p.set_work("right", WORK_REACH, pitched(pitch))
+    p.cart_move("fetch/tuck_book", 3.0, "right", TUCK if pitch == 0 else PITCHED_TUCK)
+    counter = p.base_for(CHECKOUT_BOOK, "right", FETCH_GRIP_DEPTH)
+    p.move("carry/back_off", 2.5, base=(AISLE_X, p.base[1]))
+    p.move("carry/drive_to_counter", 8.0, base=(AISLE_X, counter[1]))
+    p.move("carry/approach_counter", 2.0, base=counter, settle=0.3)
+    # Book bottom clears the box walls while the arm reaches over the box.
+    over = CHECKOUT_BOOK[2] + GRIP_ABOVE_CENTRE + BOX_CLEARANCE
+    # Untuck before lowering, so the tucked book never sinks towards the counter edge.
+    p.cart_move("checkout/untuck_book", 2.5, "right", p.reach_tcp("right"))
+    p.move("checkout/set_height", 2.0, lift=p.lift_for(over))
+    p.cart_move("checkout/reach_over_box", 2.5, "right", p.work["right"], settle=0.3)
+    p.move("checkout/lower_book", 2.5, lift=p.lift_for(CHECKOUT_BOOK[2] + GRIP_ABOVE_CENTRE + 0.006), settle=0.3)
+    p.move("checkout/release", 1.5, fingers={"right": OPEN}, settle=0.5)
+    p.move("checkout/raise_jaws", 2.0, lift=p.lift_for(over))
+    p.cart_move("checkout/withdraw", 2.5, "right", p.reach_tcp("right"))
+    p.stow("checkout/stow_arm", "right")
+    p.move("leave", 3.0, base=(p.base[0] - 0.30, p.base[1]))
+    p.move("done", 2.0)
+
+
+TASKS = {
+    "shelve": {
+        "title": "two-arm shelving: right arm takes the trolley book, left arm widens the gap, right arm shelves",
+        "video": "manmaru-yor-two-arm-shelving",
+        "book": "trolley_book",
+        "start": (0.0, -0.25),
+    },
+    "fetch_far": {
+        "title": (
+            "fetch: pull a protruding book from the top shelf of the far bookcase C and stand it in the checkout box"
+        ),
+        "video": "manmaru-yor-fetch-far-shelf",
+        "book": "far_book",
+        "start": (0.05, -1.34),
+    },
+    "fetch_low": {
+        "title": (
+            "fetch: pull a protruding book from the bottom shelf of bookcase B with the gripper tilted down, and stand"
+            " it in the checkout box"
+        ),
+        "video": "manmaru-yor-fetch-low-shelf",
+        "book": "low_book",
+        "start": (0.05, -1.34),
+    },
+}
+"""Task name: report title, video name, the book it moves and the start base position."""
+
+
+def plan(ik, task):
+    """Return the timed segments of a task.
 
     Args:
         ik: ManmaruKinematics instance.
+        task: Key of TASKS.
 
     Returns:
         Segments and the initial joint targets by name.
     """
-    z0 = FLOOR_Z + HOVER
-    plate0 = plate_offset(ik)
-    state = {"base": (0.0, -0.25), "lift": 0.10, "q": {}, "tcp": dict(STOW)}
+    p = Planner(ik, TASKS[task]["start"], 0.10)
+    if task == "shelve":
+        plan_shelve(p)
+    elif task == "fetch_far":
+        plan_fetch(p, FAR_BOOK, 0.0, WORK_REACH[0])
+    else:
+        plan_fetch(p, LOW_BOOK, LOW_PITCH, LOW_REACH_X)
+    return p.segments, p.initial
 
-    def stow_q(side, lift):
-        goal = np.array(STOW[side]) + [0, 0, plate0 + lift]
-        q, error = ik.solve(side, goal, lift)
-        assert error < 0.003, f"Stow unreachable: {side} {error:.4f}"
-        return q
 
-    def lift_for(tcp_z):
-        lift = tcp_z - z0 - plate0 - WORK_REACH[2]
-        assert 0.0 <= lift <= 0.6, f"Tool height {tcp_z:.3f} m needs lift {lift:.3f}"
-        return lift
+def task_checks(task, final, upright, lifted, book_track):
+    """Return the physical success checks of a task from final book poses and tracks.
 
-    def base_for(book, side):
-        """Base position that puts the work-pose jaws of one arm GRIP_DEPTH behind a book centre."""
-        return (book[0] - GRIP_DEPTH - WORK_REACH[0], book[1] - SIDE_SIGN[side] * WORK_REACH[1])
+    Args:
+        task: Key of TASKS.
+        final: Final pose (xyz + xyzw) of each dynamic book.
+        upright: Z component of each book's up axis at the end.
+        lifted: Highest rise of each book in metres.
+        book_track: Sampled [time, x, y, z] of each book.
 
-    def work_tcp(side):
-        return (WORK_REACH[0], SIDE_SIGN[side] * WORK_REACH[1], WORK_REACH[2])
-
-    for side in ARM_JOINTS:
-        state["q"][side] = stow_q(side, state["lift"])
-    initial = {LIFT_JOINTS[0]: state["lift"]}
-    for side, names in ARM_JOINTS.items():
-        initial.update(dict(zip(names, map(float, state["q"][side]))))
-    # Home-seeded elbow-up solutions; the poses are fixed relative to the plate, so they hold at any lift.
-    q_work = {}
-    for side in ARM_JOINTS:
-        goal = np.array(work_tcp(side)) + [0, 0, plate0]
-        q_work[side], error = ik.solve(side, goal, 0.0, restarts=0)
-        assert error < 0.002, f"{side} work pose unreachable ({error:.4f} m)"
-    segments = []
-
-    def move(phase, duration, base=None, lift=None, fingers=None, settle=0.0):
-        """Append a base, lift and finger motion with the arms held."""
-        base = state["base"] if base is None else base
-        lift = state["lift"] if lift is None else lift
-        segments.append(Segment(phase, duration, tuple(base), lift, {}, fingers or {}, settle))
-        state["base"], state["lift"] = tuple(base), lift
-
-    def joint_move(phase, duration, side, q, tcp, lift=None, fingers=None):
-        """Append a joint-space move of one arm, optionally with lift and finger changes."""
-        lift = state["lift"] if lift is None else lift
-        path = np.linspace(state["q"][side], q, 25)
-        segments.append(Segment(phase, duration, state["base"], lift, {side: path}, fingers or {}))
-        state["q"][side], state["tcp"][side], state["lift"] = q, tuple(tcp), lift
-
-    def ik_point(side, tcp):
-        """Joint target for a tool centre relative to the plate, continued from the work pose.
-
-        Continuation keeps the elbow-up branch and the wrist roll of the work pose, so the jaws stay level.
-        """
-        start, goal = np.array(work_tcp(side)), np.array(tcp)
-        q = q_work[side]
-        for s in np.linspace(0.0, 1.0, 25)[1:]:
-            q_next, error = ik.solve(side, start + (goal - start) * s + [0, 0, plate0], 0.0, seed=q, restarts=0)
-            assert error < 0.002, f"{side} tool centre {tcp} unreachable ({error:.4f} m)"
-            assert np.abs(q_next - q).max() < 0.25, f"{side}: IK branch jump towards {tcp}"
-            q = q_next
-        return q
-
-    def cart_move(phase, duration, side, goal, settle=0.0):
-        """Append a straight tool-centre path of one arm (relative to the plate), solved by continuation."""
-        start, goal = np.array(state["tcp"][side]), np.array(goal)
-        path = [state["q"][side]]
-        for s in np.linspace(0.0, 1.0, 25)[1:]:
-            point = start + (goal - start) * s
-            q, error = ik.solve(side, point + [0, 0, plate0], 0.0, seed=path[-1], restarts=0)
-            assert error < 0.002, f"{phase}: path point unreachable ({error:.4f} m)"
-            assert np.abs(q - path[-1]).max() < 0.25, f"{phase}: IK branch jump"
-            path.append(q)
-        segments.append(Segment(phase, duration, state["base"], state["lift"], {side: np.array(path)}, {}, settle))
-        state["q"][side], state["tcp"][side] = path[-1], tuple(goal)
-
-    def stow(phase, side, fingers=None):
-        lift = state["lift"] + 0.04
-        joint_move(phase, 2.5, side, stow_q(side, lift), STOW[side], lift=lift, fingers=fingers)
-
-    def reach_tcp(side, y=0.0):
-        """Tool centre with the arm drawn back REACH from the work pose, at the same height."""
-        x, wy, z = work_tcp(side)
-        return (x - REACH, wy + y, z)
-
-    # The base only travels with both arms folded (the held book tucked in); the lift and the arms move only
-    # while the base stands still in front of the target, and each arm reaches straight forward from there.
-    move("start", 1.5, fingers={"left": OPEN, "right": OPEN})
-    # Right arm takes the book from the trolley and tucks it in.
-    pick = base_for(TROLLEY_BOOK, "right")
-    move("pick/drive_to_trolley", 4.5, base=pick, settle=0.3)
-    move("pick/set_height", 2.0, lift=lift_for(TROLLEY_BOOK[2] + GRIP_ABOVE_CENTRE))
-    joint_move("pick/ready_arm", 2.5, "right", ik_point("right", reach_tcp("right")), reach_tcp("right"))
-    cart_move("pick/reach", 2.5, "right", work_tcp("right"), settle=0.5)
-    move("pick/grip", 1.5, fingers={"right": SQUEEZE}, settle=0.5)
-    move("pick/lift_book", 2.0, lift=lift_for(CARRY_TCP_Z))
-    cart_move("pick/retract", 2.0, "right", reach_tcp("right"))
-    cart_move("pick/tuck_book", 2.0, "right", TUCK)
-    move("pick/lower_lift", 2.0, lift=lift_for(LEVELS[2] + PUSH_TCP[1]))
-    # Left arm closes into a paddle, enters the narrow gap and slides the loose books aside.
-    gap = (PUSH_TCP[0] - WORK_REACH[0], GAP_LOW + GAP_WIDTH / 2 - SIDE_SIGN["left"] * WORK_REACH[1])
-    move("gap/drive_to_gap", 3.5, base=(0.30, gap[1]))
-    move("gap/approach_shelf", 3.5, base=gap, settle=0.3)
-    joint_move(
-        "gap/ready_arm", 2.5, "left", ik_point("left", reach_tcp("left")), reach_tcp("left"), fingers={"left": SQUEEZE}
-    )
-    cart_move("gap/insert_paddle", 3.0, "left", work_tcp("left"), settle=0.5)
-    wx, wy, wz = work_tcp("left")
-    cart_move("gap/push_books", 3.5, "left", (wx, wy + PUSH, wz), settle=0.5)
-    cart_move("gap/withdraw", 2.5, "left", reach_tcp("left", PUSH))
-    stow("gap/stow_arm", "left", fingers={"left": OPEN})
-    # Right arm slides the book into the widened gap.
-    slot = base_for(SHELVE_SLOT, "right")
-    move("shelve/drive_to_slot", 3.5, base=slot, settle=0.3)
-    cart_move("shelve/untuck_book", 2.5, "right", reach_tcp("right"))
-    # Book bottom 8 mm above the shelf board before sliding in.
-    move("shelve/set_height", 2.0, lift=lift_for(SHELVE_SLOT[2] + GRIP_ABOVE_CENTRE + 0.008))
-    cart_move("shelve/insert_book", 4.5, "right", work_tcp("right"), settle=0.5)
-    move("shelve/release", 1.5, fingers={"right": OPEN}, settle=0.5)
-    cart_move("shelve/withdraw", 2.5, "right", reach_tcp("right"))
-    stow("shelve/stow_arm", "right")
-    move("leave", 3.0, base=(state["base"][0] - 0.30, state["base"][1]))
-    move("done", 2.0)
-    return segments, initial
+    Returns:
+        Mapping of check name to bool.
+    """
+    book = TASKS[task]["book"]
+    others = [name for name in BOOKS if name != book and name not in (NEIGHBOURS if task == "shelve" else ())]
+    checks = {
+        "book_upright": bool(upright[book] > np.cos(np.radians(10))),
+        "book_lifted_over_10cm": bool(lifted[book] > 0.10),
+        "other_books_undisturbed": all(
+            np.linalg.norm(final[name][:3] - np.array(book_track[name][0][1:])) < 0.01 for name in others
+        ),
+    }
+    if task == "shelve":
+        shelved, first = final[book], book_track[NEIGHBOURS[0]]
+        checks["book_in_widened_gap"] = bool(
+            abs(shelved[0] - SHELVE_SLOT[0]) < 0.03
+            and abs(shelved[1] - SHELVE_SLOT[1]) < 0.015
+            and abs(shelved[2] - SHELVE_SLOT[2]) < 0.01
+        )
+        checks["gap_widened_over_25mm"] = bool(first[-1][2] - first[0][2] > 0.025)
+        checks["neighbours_upright_on_shelf"] = all(
+            upright[name] > np.cos(np.radians(15)) and abs(final[name][2] - book_track[name][0][3]) < 0.01
+            for name in NEIGHBOURS
+        )
+    else:
+        x, y, z = final[book][:3]
+        checks["book_in_checkout_box"] = bool(
+            abs(x - CHECKOUT_BOOK[0]) < BOX_HALF[0] - 0.02
+            and abs(y - CHECKOUT_BOOK[1]) < BOX_HALF[1] - 0.02
+            and COUNTER_TOP < z < COUNTER_TOP + 0.15
+        )
+    return checks
 
 
 def parse_args():
@@ -230,6 +409,7 @@ def parse_args():
     from isaaclab.app import AppLauncher
 
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--task", choices=sorted(TASKS), required=True)
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--stop-after", help="Debug: end after the named phase (the run is then unverified).")
     AppLauncher.add_app_launcher_args(parser)
@@ -286,7 +466,7 @@ def run(args, app):
     from isaaclab_arena_examples.library.robots.manmaru_yor_robot import capture_colors, make_manmaru_yor_cfg
 
     ik = ManmaruKinematics()
-    segments, initial = plan(ik)
+    segments, initial = plan(ik, args.task)
     animator = SwerveAnimator(ik)
     dt = 1 / 240
     sim = sim_utils.SimulationContext(sim_utils.SimulationCfg(dt=dt, device="cpu", use_fabric=False))
@@ -325,7 +505,8 @@ def run(args, app):
     capture = GenericCapture(sim, robot, books, args.output_dir, 30, color_reader=capture_colors)
     report = {
         "success": False,
-        "task": "two-arm shelving: right arm takes the trolley book, left arm widens the gap, right arm shelves",
+        "task_name": args.task,
+        "task": TASKS[args.task]["title"],
         "scene": metadata,
         "robot": "Manmaru YOR (YOR + 2x reBot B601-DM)",
         "limitations": [
@@ -432,24 +613,8 @@ def run(args, app):
         final = {name: book_position(name) for name in BOOKS}
         upright = {name: float(Rotation.from_quat(pose[3:7]).apply([0, 0, 1])[2]) for name, pose in final.items()}
         lifted = {name: float(np.array(track)[:, 3].max() - track[0][3]) for name, track in book_track.items()}
-        shelved = final["trolley_book"]
-        neighbours = [name for name in BOOKS if name != "trolley_book"]
-        first = book_track[neighbours[0]]
-        checks = {
-            "book_in_widened_gap": bool(
-                abs(shelved[0] - SHELVE_SLOT[0]) < 0.03
-                and abs(shelved[1] - SHELVE_SLOT[1]) < 0.015
-                and abs(shelved[2] - SHELVE_SLOT[2]) < 0.01
-            ),
-            "book_upright": bool(upright["trolley_book"] > np.cos(np.radians(10))),
-            "gap_widened_over_25mm": bool(first[-1][2] - first[0][2] > 0.025),
-            "neighbours_upright_on_shelf": all(
-                upright[name] > np.cos(np.radians(15)) and abs(final[name][2] - book_track[name][0][3]) < 0.01
-                for name in neighbours
-            ),
-            "book_lifted_over_10cm": bool(lifted["trolley_book"] > 0.10),
-            "base_tracking_under_5cm": max_base_error < 0.05,
-        }
+        checks = task_checks(args.task, final, upright, lifted, book_track)
+        checks["base_tracking_under_5cm"] = max_base_error < 0.05
         report.update(
             success=all(checks.values()),
             checks=checks,

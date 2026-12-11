@@ -8,7 +8,9 @@
 The working bookcase stands against the rear wall with its top shelf at 0.80 m, which the YOR lift and the
 reBot arms reach with the tool level. A book trolley beside it holds the book to shelve. The top row of the
 working case leaves a gap narrower than that book; the books just right of the gap are dynamic so an arm can
-push them aside. Other books on the working row are fixed colliders and everything else is decoration.
+push them aside. Two requested books stick out of their rows, as patrons often leave them: one on the top shelf
+of bookcase C at the far end of the room and one on the bottom shelf of bookcase B. Books on the rows holding a
+task book are fixed colliders and everything else is decoration.
 """
 
 import numpy as np
@@ -50,9 +52,19 @@ TROLLEY = (0.95, -0.89, 0.75)
 """Book trolley centre (X, Y) and top shelf surface height, next to bookcase A."""
 TROLLEY_BOOK = (TROLLEY[0] - 0.17 + BOOK_SIZE[0] / 2, TROLLEY[1], TROLLEY[2] + BOOK_SIZE[2] / 2)
 """Book to shelve, standing on the trolley top shelf with its spine towards the aisle."""
+PROTRUDE = 0.06
+"""How far the spine of a requested book sticks out past the flush spines of its row."""
+FAR_BOOK = (SPINE_X - PROTRUDE + BOOK_SIZE[0] / 2, WORK_CASES["C"] + 0.18, LEVELS[2] + BOOK_SIZE[2] / 2)
+"""Requested book on the top shelf of bookcase C, the farthest from the counter."""
+LOW_BOOK = (SPINE_X - PROTRUDE + BOOK_SIZE[0] / 2, WORK_CASES["B"] - 0.12, LEVELS[0] + BOOK_SIZE[2] / 2)
+"""Requested book on the bottom shelf of bookcase B."""
+REQUEST_CLEARANCE = 0.003
+"""Free space on each side of a requested book in its row."""
 COUNTER_TOP = 0.86
 RETURN_BOX = (0.85, -2.10)
 CHECKOUT_BOX = (0.85, -1.55)
+CHECKOUT_BOOK = (CHECKOUT_BOX[0], CHECKOUT_BOX[1], COUNTER_TOP + 0.002 + BOOK_SIZE[2] / 2)
+"""Centre of a book standing on the floor of the checkout box."""
 BOX_HALF = (0.18, 0.15)
 """Inner half extents (X, Y) of the counter boxes; their walls rise 6 cm above the counter."""
 
@@ -139,7 +151,10 @@ class _LibraryBuilder:
         return index
 
     def low_bookcase(self, prefix, cy, x_front=CASE_FRONT_X, facing=1, keep_clear=None, working=False):
-        """Spawn a three-level bookcase whose open front faces -X (facing=1) or +X (facing=-1)."""
+        """Spawn a three-level bookcase whose open front faces -X (facing=1) or +X (facing=-1).
+
+        A working case collides; on it, only the rows listed in keep_clear get colliding books.
+        """
         cx = x_front + facing * CASE_DEPTH / 2
         back_x = x_front + facing * (CASE_DEPTH + 0.0125)
         self.box(
@@ -173,7 +188,7 @@ class _LibraryBuilder:
                 surface,
                 CASE_INNER / 2,
                 clear,
-                collision=working and level == 2,
+                collision=working and level in (keep_clear or {}),
                 x_spine=x_front + facing * 0.015,
                 facing=facing,
             )
@@ -204,7 +219,12 @@ class _LibraryBuilder:
         """Spawn the low working bookcases with category signs, and return the shelved book count."""
         shelved = 0
         loose_end = GAP_LOW + GAP_WIDTH + len(NEIGHBOUR_HEIGHTS) * (NEIGHBOUR_SIZE[1] + 0.001) + LOOSE_ROOM
-        keep = {"A": {2: ((GAP_LOW - 0.066, loose_end),)}}
+
+        def around(book):
+            half = BOOK_SIZE[1] / 2 + REQUEST_CLEARANCE
+            return ((book[1] - half, book[1] + half),)
+
+        keep = {"A": {2: ((GAP_LOW - 0.066, loose_end),)}, "B": {0: around(LOW_BOOK)}, "C": {2: around(FAR_BOOK)}}
         sign_colors = {"A": (0.20, 0.42, 0.62), "B": (0.62, 0.32, 0.18), "C": (0.28, 0.50, 0.30)}
         for letter, cy in WORK_CASES.items():
             shelved += self.low_bookcase(f"Case{letter}", cy, keep_clear=keep.get(letter), working=letter in keep)
@@ -421,7 +441,8 @@ def create_manmaru_library(sim):
         sim: Simulation context before reset.
 
     Returns:
-        Mapping of "trolley_book" and "neighbour0".."neighbour2" to rigid objects, and scene metadata.
+        Mapping of "trolley_book", "neighbour0".."neighbour2", "far_book" and "low_book" to rigid objects, and
+        scene metadata.
     """
     import isaaclab.sim as sim_utils
     from isaaclab.assets import RigidObject, RigidObjectCfg
@@ -438,6 +459,8 @@ def create_manmaru_library(sim):
     build.dynamic_book(
         books, RigidObject, RigidObjectCfg, "trolley_book", BOOK_SIZE, TROLLEY_BOOK, (0.66, 0.10, 0.08), 0.18
     )
+    for name, xyz, color in (("far_book", FAR_BOOK, (0.16, 0.36, 0.62)), ("low_book", LOW_BOOK, (0.20, 0.52, 0.30))):
+        build.dynamic_book(books, RigidObject, RigidObjectCfg, name, BOOK_SIZE, xyz, color, 0.18)
     y = GAP_LOW + GAP_WIDTH
     for i, height in enumerate(NEIGHBOUR_HEIGHTS):
         size = (NEIGHBOUR_SIZE[0], NEIGHBOUR_SIZE[1], height)
@@ -458,6 +481,9 @@ def create_manmaru_library(sim):
         "working_level_m": LEVELS[2],
         "trolley_book": TROLLEY_BOOK,
         "shelve_slot": SHELVE_SLOT,
+        "far_book": FAR_BOOK,
+        "low_book": LOW_BOOK,
+        "checkout_book": CHECKOUT_BOOK,
         "gap_initial_m": GAP_WIDTH,
         "gap_after_push_m": GAP_WIDTH + PUSH,
         "shelved_static_books": shelved,

@@ -3,7 +3,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-"""Render a measured Manmaru YOR two-arm shelving run as a multi-camera video.
+"""Render a measured Manmaru YOR library task run as a multi-camera video, one video per task.
 
 The main view switches between a chase camera and fixed close-ups per phase, cross-fading at each cut. Side panels
 show a camera on the mast between the arms looking down at the work area and a wrist camera on each gripper.
@@ -15,42 +15,91 @@ from pathlib import Path
 
 from isaaclab_arena_examples.library.common.render_video import LibraryRenderer
 from isaaclab_arena_examples.library.reference.manmaru_yor_library_scene import (
+    CHECKOUT_BOOK,
+    FAR_BOOK,
     GAP_LOW,
     GAP_WIDTH,
+    LOW_BOOK,
     SHELVE_SLOT,
     TROLLEY_BOOK,
 )
+from isaaclab_arena_examples.library.reference.manmaru_yor_library_tasks import TASKS
 from isaaclab_arena_examples.library.robots.manmaru_yor_robot import TORSO_BODY
 
-STAGES = {
-    "pick": "1/3  Take the book from the trolley",
-    "gap": "2/3  Widen the gap with the left arm",
-    "shelve": "3/3  Shelve the book with the right arm",
-}
-"""Short title shown for each stage."""
 GAP_Y = GAP_LOW + GAP_WIDTH / 2
-CLOSE_UPS = {
-    "trolley": ((0.40, TROLLEY_BOOK[1] - 0.95, 1.50), (0.72, TROLLEY_BOOK[1] + 0.05, 0.95)),
-    "gap": ((0.95, GAP_Y + 0.42, 1.42), (1.33, GAP_Y + 0.02, 0.93)),
-    "slot": ((0.95, SHELVE_SLOT[1] - 0.40, 1.42), (1.33, SHELVE_SLOT[1], 0.93)),
+
+
+def fetch_shot(book, low=False):
+    """Return eye and target of a close-up beside a requested book on its shelf."""
+    x, y, z = book
+    if low:
+        return (x - 0.55, y - 0.55, z + 0.55), (x - 0.10, y, z + 0.02)
+    return (x - 0.40, y - 0.45, z + 0.45), (x - 0.05, y, z - 0.02)
+
+
+BOX_SHOT = ((CHECKOUT_BOOK[0] - 0.50, CHECKOUT_BOOK[1] - 0.60, 1.45), (CHECKOUT_BOOK[0], CHECKOUT_BOOK[1], 0.95))
+FETCH_PHASES = {
+    "fetch/ready_arm": "shelf",
+    "fetch/reach": "shelf",
+    "fetch/grip": "shelf",
+    "fetch/pull_out": "shelf",
+    "fetch/raise_book": "shelf",
+    "checkout/reach_over_box": "box",
+    "checkout/lower_book": "box",
+    "checkout/release": "box",
+    "checkout/raise_jaws": "box",
 }
-"""Eye and target of the fixed close-up cameras."""
-CLOSE_UP_PHASES = {
-    "pick/ready_arm": "trolley",
-    "pick/reach": "trolley",
-    "pick/grip": "trolley",
-    "pick/lift_book": "trolley",
-    "pick/retract": "trolley",
-    "gap/ready_arm": "gap",
-    "gap/insert_paddle": "gap",
-    "gap/push_books": "gap",
-    "gap/withdraw": "gap",
-    "shelve/set_height": "slot",
-    "shelve/insert_book": "slot",
-    "shelve/release": "slot",
-    "shelve/withdraw": "slot",
+SHOTS = {
+    "shelve": {
+        "stages": {
+            "pick": "1/3  Take the book from the trolley",
+            "gap": "2/3  Widen the gap with the left arm",
+            "shelve": "3/3  Shelve the book with the right arm",
+        },
+        "close_ups": {
+            "trolley": ((0.40, TROLLEY_BOOK[1] - 0.95, 1.50), (0.72, TROLLEY_BOOK[1] + 0.05, 0.95)),
+            "gap": ((0.95, GAP_Y + 0.42, 1.42), (1.33, GAP_Y + 0.02, 0.93)),
+            "slot": ((0.95, SHELVE_SLOT[1] - 0.40, 1.42), (1.33, SHELVE_SLOT[1], 0.93)),
+        },
+        "phases": {
+            "pick/ready_arm": "trolley",
+            "pick/reach": "trolley",
+            "pick/grip": "trolley",
+            "pick/lift_book": "trolley",
+            "pick/retract": "trolley",
+            "gap/ready_arm": "gap",
+            "gap/insert_paddle": "gap",
+            "gap/push_books": "gap",
+            "gap/withdraw": "gap",
+            "shelve/set_height": "slot",
+            "shelve/insert_book": "slot",
+            "shelve/release": "slot",
+            "shelve/withdraw": "slot",
+        },
+    },
+    "fetch_far": {
+        "stages": {
+            "fetch": "1/3  Take the requested book from the far bookcase",
+            "carry": "2/3  Carry it to the counter",
+            "checkout": "3/3  Stand it in the checkout box",
+        },
+        "close_ups": {"shelf": fetch_shot(FAR_BOOK), "box": BOX_SHOT},
+        "phases": FETCH_PHASES,
+    },
+    "fetch_low": {
+        "stages": {
+            "fetch": "1/3  Take the requested book from the bottom shelf",
+            "carry": "2/3  Carry it to the counter",
+            "checkout": "3/3  Stand it in the checkout box",
+        },
+        "close_ups": {"shelf": fetch_shot(LOW_BOOK, low=True), "box": BOX_SHOT},
+        "phases": FETCH_PHASES,
+    },
 }
-"""Phases shown by a close-up; every other phase uses the chase camera."""
+"""Per task: stage titles, eye and target of the fixed close-ups, and the phases each close-up shows.
+
+Every phase without a close-up uses the chase camera.
+"""
 CUT_FADE_S = 0.4
 """Cross-fade length of the main view at a camera cut."""
 WIDTH, HEIGHT = 1280, 720
@@ -67,7 +116,7 @@ def body_index(scene, suffix):
     return next(i for i, p in enumerate(scene["body_paths"]) if str(p).endswith("/" + suffix))
 
 
-def main_cameras(scene, smooth=0.6):
+def main_cameras(scene, shots, smooth=0.6):
     """Return per-frame eye, target, field of view and camera name; the chase camera is low-pass filtered."""
     import numpy as np
 
@@ -75,7 +124,7 @@ def main_cameras(scene, smooth=0.6):
     times = scene["times"]
     eyes, targets, fovs, names = [], [], [], []
     for index, poses in enumerate(scene["poses"]):
-        name = CLOSE_UP_PHASES.get(str(scene["phases"][index]), "chase")
+        name = shots["phases"].get(str(scene["phases"][index]), "chase")
         if name == "chase":
             bx, by = poses[base, :2]
             target = np.array([bx + 0.45, by - 0.05, 0.35 + 0.55 * poses[torso, 2]])
@@ -86,7 +135,7 @@ def main_cameras(scene, smooth=0.6):
                 raw = previous + alpha * (raw - previous)
             eye, target, fov = raw[:3], raw[3:], 52.0
         else:
-            eye, target = map(np.array, CLOSE_UPS[name])
+            eye, target = map(np.array, shots["close_ups"][name])
             fov = 46.0
         eyes.append(np.asarray(eye, dtype=float))
         targets.append(np.asarray(target, dtype=float))
@@ -114,9 +163,9 @@ def robot_cameras(scene, poses):
     return cameras
 
 
-def stage_title(phase):
+def stage_title(stages, phase):
     """Return the short stage title for a phase name such as "gap/push_books", or "" outside the stages."""
-    return STAGES.get(phase.partition("/")[0], "") if "/" in phase else ""
+    return stages.get(phase.partition("/")[0], "") if "/" in phase else ""
 
 
 def main():
@@ -133,6 +182,8 @@ def main():
     args = parser.parse_args()
     directory = args.capture_dir
     report = json.loads((directory / "result.json").read_text())
+    task = report.get("task_name", "shelve")
+    shots = SHOTS[task]
     fps = json.loads((directory / "capture.json").read_text())["sampling_fps"]
     font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 20)
     small = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 13)
@@ -146,7 +197,7 @@ def main():
             panels[name].fov = 70.0
         for renderer in (main_view, *panels.values()):
             renderer.background = renderer.torch.tensor(BACKGROUND, device="cuda")
-        eyes, targets, fovs, names = main_cameras(scene)
+        eyes, targets, fovs, names = main_cameras(scene, shots)
         cuts = [i for i in range(1, len(names)) if names[i] != names[i - 1]]
         fade = max(1, round(CUT_FADE_S * fps))
 
@@ -179,7 +230,7 @@ def main():
             for name, (x, y, w, h) in PANELS.items():
                 draw.rectangle((x, y, x + w - 1, y + h - 1), outline=(20, 24, 28), width=2)
                 label(draw, x + 6, y + 6, PANEL_TITLES[name])
-            title = stage_title(str(scene["phases"][index]))
+            title = stage_title(shots["stages"], str(scene["phases"][index]))
             if not report["success"]:
                 title = "UNVERIFIED TRIAL  " + title
             if title:
@@ -194,7 +245,7 @@ def main():
             Image.fromarray(frame(index)).save(directory / f"t{moment:05.1f}.png")
         if args.preview_only:
             return
-        output = directory / "manmaru-yor-two-arm-shelving.mp4"
+        output = directory / (TASKS[task]["video"] + ".mp4")
         writer = imageio_ffmpeg.write_frames(
             str(output),
             (WIDTH, HEIGHT),
