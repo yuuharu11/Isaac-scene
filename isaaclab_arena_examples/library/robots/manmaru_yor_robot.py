@@ -34,7 +34,10 @@ LIFT_JOINTS = ("lift_joint",)
 LIFT_RANGE = (0.0, 0.60)
 LEFT_ARM_JOINTS = tuple(f"left_joint{i}" for i in range(1, 7))
 RIGHT_ARM_JOINTS = tuple(f"right_joint{i}" for i in range(1, 7))
-FINGER_JOINTS = {"left": ("left_finger_left", "left_finger_right"), "right": ("right_finger_left", "right_finger_right")}
+FINGER_JOINTS = {
+    "left": ("left_finger_left", "left_finger_right"),
+    "right": ("right_finger_left", "right_finger_right"),
+}
 WHEEL_JOINTS = tuple(f"{c}_wheel_joint" for c in ("front_left", "front_right", "rear_left", "rear_right"))
 STEERING_JOINTS = tuple(f"{c}_steering_joint" for c in ("front_left", "front_right", "rear_left", "rear_right"))
 TORSO_BODY = "mounting_plate"
@@ -48,7 +51,7 @@ MAX_BAKED_FACES = 50000
 _LEFT_READY = (0.25, -2.04, -0.48, -1.55, 0.25, 0.79)
 HOME_ARM_POSE = {
     **{f"left_joint{i}": v for i, v in enumerate(_LEFT_READY, 1)},
-    **{f"right_joint{i}": (-v if i in (1, 5, 6) else v) for i, v in enumerate(_LEFT_READY, 1)},
+    **{f"right_joint{i}": -v if i in (1, 5, 6) else v for i, v in enumerate(_LEFT_READY, 1)},
 }
 
 
@@ -99,7 +102,9 @@ def patch_urdf(source=SOURCE_URDF, target=PATCHED_URDF):
         # The wheel link's Z axis is the axle, matching the URDF cylinder axis.
         collision = ET.SubElement(wheel, "collision")
         ET.SubElement(collision, "origin", xyz="0 0 0", rpy="0 0 0")
-        ET.SubElement(ET.SubElement(collision, "geometry"), "cylinder", radius=str(WHEEL_RADIUS), length=str(WHEEL_WIDTH))
+        ET.SubElement(
+            ET.SubElement(collision, "geometry"), "cylinder", radius=str(WHEEL_RADIUS), length=str(WHEEL_WIDTH)
+        )
     assert len(set(dropped)) <= 2, f"Unexpected missing meshes: {sorted(set(dropped))}"
     assert finger_pads(robot) == 4, "Expected four finger collision meshes."
     _bake_visuals(robot, target.parent / "meshes")
@@ -209,8 +214,11 @@ def _bake_visuals(robot, mesh_dir):
         ET.SubElement(ET.SubElement(visual, "geometry"), "mesh", filename=str(path))
         if material != "default":
             ET.SubElement(visual, "material", name=material)
-    print(f"[manmaru] baked {sum(map(len, groups.values()))} visuals into {len(groups)} meshes, "
-          f"{faces[0]} -> {faces[1]} faces", flush=True)
+    print(
+        f"[manmaru] baked {sum(map(len, groups.values()))} visuals into {len(groups)} meshes, "
+        f"{faces[0]} -> {faces[1]} faces",
+        flush=True,
+    )
 
 
 def convert_usd(urdf=PATCHED_URDF, usd_dir=USD_DIR):
@@ -230,8 +238,13 @@ def convert_usd(urdf=PATCHED_URDF, usd_dir=USD_DIR):
     # The importer writes to "<stem>_1" when the output exists, which usd_path would not pick up.
     shutil.rmtree(Path(usd_dir) / Path(urdf).stem, ignore_errors=True)
     cfg = UrdfConverterCfg(
-        asset_path=str(urdf), usd_dir=str(usd_dir), fix_base=False, merge_fixed_joints=True,
-        self_collision=False, collision_type="Convex Hull", force_usd_conversion=True,
+        asset_path=str(urdf),
+        usd_dir=str(usd_dir),
+        fix_base=False,
+        merge_fixed_joints=True,
+        self_collision=False,
+        collision_type="Convex Hull",
+        force_usd_conversion=True,
         joint_drive=UrdfConverterCfg.JointDriveCfg(
             gains=UrdfConverterCfg.JointDriveCfg.PDGainsCfg(stiffness=None, damping=None)
         ),
@@ -277,6 +290,7 @@ def capture_colors(prim, mesh, cache):
     PreviewSurface to it; this restores the authored sRGB value. Other prims use the default reader.
     """
     import numpy as np
+
     from pxr import UsdShade
 
     from isaaclab_arena_examples.library.common.usd_geometry import _vertex_colors
@@ -312,8 +326,10 @@ def make_manmaru_yor_cfg(prim_path="/World/Manmaru", position=(0.0, 0.0, 0.0)):
             usd_path=str(asset),
             rigid_props=sim_utils.RigidBodyPropertiesCfg(disable_gravity=True),
             articulation_props=sim_utils.ArticulationRootPropertiesCfg(
-                fix_root_link=True, enabled_self_collisions=False,
-                solver_position_iteration_count=32, solver_velocity_iteration_count=8,
+                fix_root_link=True,
+                enabled_self_collisions=False,
+                solver_position_iteration_count=32,
+                solver_velocity_iteration_count=8,
             ),
         ),
         init_state=ArticulationCfg.InitialStateCfg(pos=position, joint_pos={"lift_joint": 0.25, **HOME_ARM_POSE}),

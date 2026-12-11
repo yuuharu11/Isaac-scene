@@ -17,10 +17,9 @@ moves again.
 
 import argparse
 import json
+import numpy as np
 from dataclasses import dataclass, field
 from pathlib import Path
-
-import numpy as np
 
 from isaaclab_arena_examples.library.reference.manmaru_yor_library_scene import (
     FLOOR_Z,
@@ -203,8 +202,9 @@ def plan(ik):
     gap = (PUSH_TCP[0] - WORK_REACH[0], GAP_LOW + GAP_WIDTH / 2 - SIDE_SIGN["left"] * WORK_REACH[1])
     move("gap/drive_to_gap", 3.5, base=(0.30, gap[1]))
     move("gap/approach_shelf", 3.5, base=gap, settle=0.3)
-    joint_move("gap/ready_arm", 2.5, "left", ik_point("left", reach_tcp("left")), reach_tcp("left"),
-               fingers={"left": SQUEEZE})
+    joint_move(
+        "gap/ready_arm", 2.5, "left", ik_point("left", reach_tcp("left")), reach_tcp("left"), fingers={"left": SQUEEZE}
+    )
     cart_move("gap/insert_paddle", 3.0, "left", work_tcp("left"), settle=0.5)
     wx, wy, wz = work_tcp("left")
     cart_move("gap/push_books", 3.5, "left", (wx, wy + PUSH, wz), settle=0.5)
@@ -281,9 +281,9 @@ def run(args, app):
     from isaaclab.assets import Articulation
 
     from isaaclab_arena_examples.library.common.crowded_capture import GenericCapture
+    from isaaclab_arena_examples.library.reference.manmaru_yor_library_scene import create_manmaru_library
     from isaaclab_arena_examples.library.robots.manmaru_yor_kinematics import ManmaruKinematics
     from isaaclab_arena_examples.library.robots.manmaru_yor_robot import capture_colors, make_manmaru_yor_cfg
-    from isaaclab_arena_examples.library.reference.manmaru_yor_library_scene import create_manmaru_library
 
     ik = ManmaruKinematics()
     segments, initial = plan(ik)
@@ -295,8 +295,10 @@ def run(args, app):
     cfg = make_manmaru_yor_cfg(position=(*segments[0].base, z0))
     cfg.spawn.articulation_props.fix_root_link = False
     cfg.spawn.activate_contact_sensors = False
-    cfg.init_state.joint_pos = {**initial, **{n: s * OPEN for side in ARM_JOINTS
-                                              for n, s in zip(FINGER_JOINTS[side], (1, -1))}}
+    cfg.init_state.joint_pos = {
+        **initial,
+        **{n: s * OPEN for side in ARM_JOINTS for n, s in zip(FINGER_JOINTS[side], (1, -1))},
+    }
     cfg.actuators["fingers"].effort_limit_sim = FINGER_FORCE
     robot = Articulation(cfg)
     pad = sim_utils.RigidBodyMaterialCfg(static_friction=PAD_FRICTION, dynamic_friction=PAD_FRICTION)
@@ -305,9 +307,11 @@ def run(args, app):
 
     # Colliders may be instance proxies, so bind on the finger bodies and let them inherit.
     material = UsdShade.Material(sim.stage.GetPrimAtPath("/World/Materials/GripperPad"))
-    pads = [prim for prim in Usd.PrimRange(sim.stage.GetPrimAtPath(cfg.prim_path))
-            if prim.GetName().endswith(("_finger_left_link", "_finger_right_link"))
-            and prim.HasAPI(UsdPhysics.RigidBodyAPI)]
+    pads = [
+        prim
+        for prim in Usd.PrimRange(sim.stage.GetPrimAtPath(cfg.prim_path))
+        if prim.GetName().endswith(("_finger_left_link", "_finger_right_link")) and prim.HasAPI(UsdPhysics.RigidBodyAPI)
+    ]
     assert len(pads) == 4, f"Expected four finger bodies, found {[str(p.GetPath()) for p in pads]}"
     for prim in pads:
         UsdShade.MaterialBindingAPI.Apply(prim).Bind(material, UsdShade.Tokens.strongerThanDescendants, "physics")
@@ -319,14 +323,20 @@ def run(args, app):
     sim.forward()
     robot.update(dt)
     capture = GenericCapture(sim, robot, books, args.output_dir, 30, color_reader=capture_colors)
-    report = {"success": False,
-              "task": "two-arm shelving: right arm takes the trolley book, left arm widens the gap, right arm shelves",
-              "scene": metadata, "robot": "Manmaru YOR (YOR + 2x reBot B601-DM)",
-              "limitations": [f"finger force {FINGER_FORCE} N (URDF 8 N) and pad friction {PAD_FRICTION}",
-                              "base hovers 3 mm and follows root velocity commands; wheels are animated, not loaded",
-                              "robot gravity disabled", "self collisions disabled",
-                              "lift joint added to the official fixed mast model"],
-              "phases": {}}
+    report = {
+        "success": False,
+        "task": "two-arm shelving: right arm takes the trolley book, left arm widens the gap, right arm shelves",
+        "scene": metadata,
+        "robot": "Manmaru YOR (YOR + 2x reBot B601-DM)",
+        "limitations": [
+            f"finger force {FINGER_FORCE} N (URDF 8 N) and pad friction {PAD_FRICTION}",
+            "base hovers 3 mm and follows root velocity commands; wheels are animated, not loaded",
+            "robot gravity disabled",
+            "self collisions disabled",
+            "lift joint added to the official fixed mast model",
+        ],
+        "phases": {},
+    }
     step, max_base_error = 0, 0.0
     book_track = {name: [] for name in BOOKS}
     targets = q.clone()
@@ -355,7 +365,8 @@ def run(args, app):
                     tilt = Rotation.from_quat(pose[3:7]).as_rotvec()
                     linear = np.r_[feed + 4.0 * error[:2], 4.0 * error[2]]
                     robot.write_root_link_velocity_to_sim_index(
-                        root_velocity=torch.tensor([[*linear, *(-4.0 * tilt)]], dtype=torch.float32))
+                        root_velocity=torch.tensor([[*linear, *(-4.0 * tilt)]], dtype=torch.float32)
+                    )
                     targets[0, index[LIFT_JOINTS[0]]] = start_lift + (segment.lift - start_lift) * s
                     for side, path in segment.arms.items():
                         position = s * (len(path) - 1)
@@ -385,19 +396,36 @@ def run(args, app):
                     if step % 24 == 0:
                         for name in BOOKS:
                             book_track[name].append([step * dt, *book_position(name)[:3].tolist()])
-                arm_tracking = {side: float((robot.data.joint_pos.torch[0, [index[n] for n in names]]
-                                             - targets[0, [index[n] for n in names]]).abs().max())
-                                for side, names in ARM_JOINTS.items()}
-                finger_q = {side: [round(float(robot.data.joint_pos.torch[0, index[n]]), 4) for n in FINGER_JOINTS[side]]
-                            for side in ARM_JOINTS}
+                arm_tracking = {
+                    side: float(
+                        (
+                            robot.data.joint_pos.torch[0, [index[n] for n in names]]
+                            - targets[0, [index[n] for n in names]]
+                        )
+                        .abs()
+                        .max()
+                    )
+                    for side, names in ARM_JOINTS.items()
+                }
+                finger_q = {
+                    side: [round(float(robot.data.joint_pos.torch[0, index[n]]), 4) for n in FINGER_JOINTS[side]]
+                    for side in ARM_JOINTS
+                }
                 report["phases"][segment.phase] = {
-                    "end_time": step * dt, "base_goal": list(segment.base), "lift": segment.lift,
+                    "end_time": step * dt,
+                    "base_goal": list(segment.base),
+                    "lift": segment.lift,
                     "base": robot.data.root_link_pose_w.torch[0, :3].tolist(),
                     "books": {name: book_position(name).tolist() for name in BOOKS},
-                    "arm_tracking_rad": arm_tracking, "finger_q": finger_q}
+                    "arm_tracking_rad": arm_tracking,
+                    "finger_q": finger_q,
+                }
                 summary = " ".join(f"{name}={np.round(book_position(name)[:3], 3).tolist()}" for name in BOOKS)
-                print(f"[manmaru] {segment.phase}: t={step * dt:.1f}s {summary} "
-                      f"arm_err={ {k: round(v, 3) for k, v in arm_tracking.items()} } fingers={finger_q}", flush=True)
+                print(
+                    f"[manmaru] {segment.phase}: t={step * dt:.1f}s {summary} "
+                    f"arm_err={ {k: round(v, 3) for k, v in arm_tracking.items()} } fingers={finger_q}",
+                    flush=True,
+                )
                 if segment.phase == args.stop_after:
                     break
         assert args.stop_after is None, f"Stopped after {args.stop_after} for debugging."
@@ -408,19 +436,28 @@ def run(args, app):
         neighbours = [name for name in BOOKS if name != "trolley_book"]
         first = book_track[neighbours[0]]
         checks = {
-            "book_in_widened_gap": bool(abs(shelved[0] - SHELVE_SLOT[0]) < 0.03 and abs(shelved[1] - SHELVE_SLOT[1]) < 0.015
-                                        and abs(shelved[2] - SHELVE_SLOT[2]) < 0.01),
+            "book_in_widened_gap": bool(
+                abs(shelved[0] - SHELVE_SLOT[0]) < 0.03
+                and abs(shelved[1] - SHELVE_SLOT[1]) < 0.015
+                and abs(shelved[2] - SHELVE_SLOT[2]) < 0.01
+            ),
             "book_upright": bool(upright["trolley_book"] > np.cos(np.radians(10))),
             "gap_widened_over_25mm": bool(first[-1][2] - first[0][2] > 0.025),
-            "neighbours_upright_on_shelf": all(upright[name] > np.cos(np.radians(15))
-                                               and abs(final[name][2] - book_track[name][0][3]) < 0.01
-                                               for name in neighbours),
+            "neighbours_upright_on_shelf": all(
+                upright[name] > np.cos(np.radians(15)) and abs(final[name][2] - book_track[name][0][3]) < 0.01
+                for name in neighbours
+            ),
             "book_lifted_over_10cm": bool(lifted["trolley_book"] > 0.10),
             "base_tracking_under_5cm": max_base_error < 0.05,
         }
-        report.update(success=all(checks.values()), checks=checks,
-                      final_book_poses={name: pose.tolist() for name, pose in final.items()},
-                      book_up_axis_z=upright, book_lift_m=lifted, max_base_error_m=max_base_error)
+        report.update(
+            success=all(checks.values()),
+            checks=checks,
+            final_book_poses={name: pose.tolist() for name, pose in final.items()},
+            book_up_axis_z=upright,
+            book_lift_m=lifted,
+            max_base_error_m=max_base_error,
+        )
     finally:
         report.update(steps=step, book_track=book_track)
         args.output_dir.mkdir(parents=True, exist_ok=True)

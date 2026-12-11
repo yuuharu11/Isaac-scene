@@ -36,10 +36,19 @@ CLOSE_UPS = {
 }
 """Eye and target of the fixed close-up cameras."""
 CLOSE_UP_PHASES = {
-    "pick/ready_arm": "trolley", "pick/reach": "trolley", "pick/grip": "trolley", "pick/lift_book": "trolley",
+    "pick/ready_arm": "trolley",
+    "pick/reach": "trolley",
+    "pick/grip": "trolley",
+    "pick/lift_book": "trolley",
     "pick/retract": "trolley",
-    "gap/ready_arm": "gap", "gap/insert_paddle": "gap", "gap/push_books": "gap", "gap/withdraw": "gap",
-    "shelve/set_height": "slot", "shelve/insert_book": "slot", "shelve/release": "slot", "shelve/withdraw": "slot",
+    "gap/ready_arm": "gap",
+    "gap/insert_paddle": "gap",
+    "gap/push_books": "gap",
+    "gap/withdraw": "gap",
+    "shelve/set_height": "slot",
+    "shelve/insert_book": "slot",
+    "shelve/release": "slot",
+    "shelve/withdraw": "slot",
 }
 """Phases shown by a close-up; every other phase uses the chase camera."""
 CUT_FADE_S = 0.4
@@ -51,6 +60,7 @@ PANELS = {"mast": (960, 0, 320, 240), "left_wrist": (960, 240, 320, 240), "right
 PANEL_TITLES = {"mast": "mast camera", "left_wrist": "left wrist", "right_wrist": "right wrist"}
 BACKGROUND = (0.42, 0.40, 0.37)
 """Linear colour behind the open sides of the room, close to the walls instead of a bright void."""
+
 
 def body_index(scene, suffix):
     """Return the index of the captured body whose path ends with suffix."""
@@ -111,8 +121,9 @@ def stage_title(phase):
 
 def main():
     """Write phase stills and, unless --preview-only, a real-time MP4."""
-    import imageio_ffmpeg
     import numpy as np
+
+    import imageio_ffmpeg
     from PIL import Image, ImageDraw, ImageFont
 
     parser = argparse.ArgumentParser(description=__doc__)
@@ -185,9 +196,16 @@ def main():
             return
         output = directory / "manmaru-yor-two-arm-shelving.mp4"
         writer = imageio_ffmpeg.write_frames(
-            str(output), (WIDTH, HEIGHT), fps=fps, codec="libx264", quality=8,
-            pix_fmt_in="rgb24", pix_fmt_out="yuv420p", macro_block_size=1,
-            ffmpeg_log_level="error", output_params=["-movflags", "+faststart"],
+            str(output),
+            (WIDTH, HEIGHT),
+            fps=fps,
+            codec="libx264",
+            quality=8,
+            pix_fmt_in="rgb24",
+            pix_fmt_out="yuv420p",
+            macro_block_size=1,
+            ffmpeg_log_level="error",
+            output_params=["-movflags", "+faststart"],
         )
         writer.send(None)
         try:
@@ -197,9 +215,14 @@ def main():
                     print(f"Rendered {index + 1}/{len(scene['poses'])}", flush=True)
         finally:
             writer.close()
-        metadata = {"frames": len(scene["poses"]), "fps": fps, "width": WIDTH, "height": HEIGHT,
-                    "simulation_success": report["success"],
-                    "renderer": "USD geometry and measured PhysX poses; CUDA rasterization, not RTX footage"}
+        metadata = {
+            "frames": len(scene["poses"]),
+            "fps": fps,
+            "width": WIDTH,
+            "height": HEIGHT,
+            "simulation_success": report["success"],
+            "renderer": "USD geometry and measured PhysX poses; CUDA rasterization, not RTX footage",
+        }
         output.with_suffix(".json").write_text(json.dumps(metadata, indent=2) + "\n")
         print(json.dumps(metadata), flush=True)
 

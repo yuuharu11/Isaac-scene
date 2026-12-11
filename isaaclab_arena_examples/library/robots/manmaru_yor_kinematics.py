@@ -5,9 +5,8 @@
 
 """Forward and inverse kinematics of the Manmaru YOR lift and reBot arms from the patched URDF, without Isaac Sim."""
 
-import xml.etree.ElementTree as ET
-
 import numpy as np
+import xml.etree.ElementTree as ET
 from scipy.optimize import least_squares
 from scipy.spatial.transform import Rotation
 
