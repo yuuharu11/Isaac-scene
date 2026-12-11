@@ -3,13 +3,13 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-"""Manmaru YOR library tasks: shelve a returned book, or fetch a requested book to the checkout box.
+"""Manmaru YOR library round: shelve a returned book with the right arm, then fetch a book with the left.
 
-The right reBot gripper holds the book by friction only. The base is a floating, gravity-free articulation
-that hovers 3 mm above the floor and follows a holonomic path through root velocity commands (the swerve
-modules are steered and spun to match but do not carry load). The right arm holds one elbow-up work pose
-for the whole task: the lift sets the tool height and base motions slide the jaws in and out, so the held
-book never swings through an arm reconfiguration.
+Each reBot gripper holds its book by friction only. The base is a floating, gravity-free articulation that
+hovers 3 mm above the floor and follows a holonomic path through root velocity commands (the swerve modules
+are steered and spun to match but do not carry load). The working arm holds one elbow-up work pose while it
+handles a book: the lift sets the tool height and base motions slide the jaws in and out, so a held book
+never swings through an arm reconfiguration. The idle arm stays folded.
 """
 
 import argparse
@@ -38,8 +38,10 @@ from isaaclab_arena_examples.library.robots.manmaru_yor_robot import (
     WHEEL_RADIUS,
 )
 
-TASKS = {"shelve": "return_book", "fetch": "fetch_book"}
-"""Task name and the book it moves."""
+ARM_FOR_BOOK = {"return_book": "right", "fetch_book": "left"}
+"""Arm that handles each book: the right arm shelves the returned book, the left arm fetches the requested one."""
+ARM_JOINTS = {"left": LEFT_ARM_JOINTS, "right": RIGHT_ARM_JOINTS}
+SIDE_SIGN = {"right": 1.0, "left": -1.0}
 HOVER = 0.003
 """Wheel clearance above the floor; the base is driven by root velocity, not wheel contact."""
 GRIP_DEPTH = 0.025
@@ -49,7 +51,7 @@ GRIP_ABOVE_CENTRE = 0.02
 OPEN, SQUEEZE = 0.03, 0.0
 """Finger joint magnitudes: open between neighbours, and closed 7 mm inside the 35 mm book."""
 WORK_REACH = (0.475, -0.21, 0.20)
-"""Right tool centre in the work pose, relative to the base (X, Y) and the mounting plate (Z)."""
+"""Right tool centre in the work pose, relative to the base (X, Y) and the mounting plate (Z); the left mirrors Y."""
 CARRY_TCP_Z = 1.11
 """Tool height while carrying: the book bottom clears the 0.92 m box walls."""
 FINGER_FORCE = 20.0
@@ -69,7 +71,7 @@ class Segment:
     base: tuple
     lift: float
     arms: dict = field(default_factory=dict)
-    fingers: float | None = None
+    fingers: dict = field(default_factory=dict)
     settle: float = 0.0
 
 
@@ -78,20 +80,17 @@ def plate_offset(ik):
     return float(ik.link_pose("mounting_plate", {})[2, 3])
 
 
-def plan(ik, task):
-    """Return the timed segments of a library task.
+def plan(ik):
+    """Return the timed segments of the library round (shelve with the right arm, fetch with the left).
 
     Args:
         ik: ManmaruKinematics instance.
-        task: "shelve" or "fetch".
 
     Returns:
         Segments and the initial joint targets by name.
     """
-    assert task in TASKS, f"Unknown task {task}"
     z0 = FLOOR_Z + HOVER
     plate0 = plate_offset(ik)
-    names = {"left": LEFT_ARM_JOINTS, "right": RIGHT_ARM_JOINTS}
     state = {"base": (0.30, -0.70), "lift": 0.10, "q": {}}
 
     def stow_q(side, lift):
@@ -105,67 +104,74 @@ def plan(ik, task):
         assert 0.0 <= lift <= 0.6, f"Tool height {tcp_z:.3f} m needs lift {lift:.3f}"
         return lift
 
-    def base_for(book):
-        """Base position that puts the work-pose jaws GRIP_DEPTH behind a book centre."""
-        return (book[0] - GRIP_DEPTH - WORK_REACH[0], book[1] - WORK_REACH[1])
+    def base_for(book, side):
+        """Base position that puts the work-pose jaws of one arm GRIP_DEPTH behind a book centre."""
+        return (book[0] - GRIP_DEPTH - WORK_REACH[0], book[1] - SIDE_SIGN[side] * WORK_REACH[1])
 
-    for side in ("left", "right"):
+    for side in ARM_JOINTS:
         state["q"][side] = stow_q(side, state["lift"])
     initial = {LIFT_JOINTS[0]: state["lift"]}
-    for side in names:
-        initial.update(dict(zip(names[side], map(float, state["q"][side]))))
-    # Home-seeded elbow-up solution; the pose is fixed relative to the plate, so it holds at any lift.
-    q_work, error = ik.solve("right", [WORK_REACH[0], WORK_REACH[1], plate0 + WORK_REACH[2]], 0.0, restarts=0)
-    assert error < 0.002, f"Work pose unreachable ({error:.4f} m)"
+    for side, names in ARM_JOINTS.items():
+        initial.update(dict(zip(names, map(float, state["q"][side]))))
+    # Home-seeded elbow-up solutions; the poses are fixed relative to the plate, so they hold at any lift.
+    q_work = {}
+    for side in ARM_JOINTS:
+        goal = [WORK_REACH[0], SIDE_SIGN[side] * WORK_REACH[1], plate0 + WORK_REACH[2]]
+        q_work[side], error = ik.solve(side, goal, 0.0, restarts=0)
+        assert error < 0.002, f"{side} work pose unreachable ({error:.4f} m)"
     segments = []
 
     def move(phase, duration, base=None, lift=None, fingers=None, settle=0.0):
         """Append a base, lift and finger motion with the arms held."""
         base = state["base"] if base is None else base
         lift = state["lift"] if lift is None else lift
-        segments.append(Segment(phase, duration, tuple(base), lift, {}, fingers, settle))
+        segments.append(Segment(phase, duration, tuple(base), lift, {}, fingers or {}, settle))
         state["base"], state["lift"] = tuple(base), lift
 
-    def joint_move(phase, duration, q, lift=None, side="right"):
-        """Append a joint-space arm move, optionally with a lift change."""
+    def joint_move(phase, duration, side, q, lift=None):
+        """Append a joint-space move of one arm, optionally with a lift change."""
         lift = state["lift"] if lift is None else lift
         segments.append(Segment(phase, duration, state["base"], lift, {side: np.linspace(state["q"][side], q, 25)}))
         state["q"][side], state["lift"] = q, lift
 
-    move("start", 1.5, fingers=OPEN)
-    if task == "fetch":
-        grip_lift = lift_for(FETCH_BOOK[2] + GRIP_ABOVE_CENTRE)
-        shelf = base_for(FETCH_BOOK)
-        box = base_for(CHECKOUT_BOOK)
-        joint_move("ready_arm", 2.5, q_work, lift=grip_lift)
-        move("drive_to_shelf", 6.0, base=(shelf[0] - 0.35, shelf[1]))
-        move("insert_jaws", 3.0, base=shelf, settle=0.5)
-        move("grip", 1.5, fingers=SQUEEZE, settle=0.5)
-        move("lift_book", 1.0, lift=grip_lift + 0.02)
-        move("pull_out", 4.0, base=(0.30, shelf[1]))
-        move("raise_to_carry", 2.0, lift=lift_for(CARRY_TCP_Z))
-        move("drive_to_counter", 9.0, base=(0.30, box[1]))
-        move("align_with_box", 1.5, base=box)
-        move("lower_into_box", 2.0, lift=lift_for(CHECKOUT_BOOK[2] + GRIP_ABOVE_CENTRE + 0.005), settle=0.5)
-        move("release", 1.5, fingers=OPEN, settle=0.5)
-        move("withdraw", 2.0, base=(box[0] - 0.15, box[1]))
-    else:
-        pick_lift = lift_for(RETURN_BOX_BOOK[2] + GRIP_ABOVE_CENTRE)
-        pick = base_for(RETURN_BOX_BOOK)
-        slot = base_for(SHELVE_SLOT)
-        joint_move("ready_arm", 2.5, q_work, lift=pick_lift)
-        move("drive_to_counter", 5.0, base=(pick[0] - 0.17, pick[1]))
-        move("insert_jaws", 2.5, base=pick, settle=0.5)
-        move("grip", 1.5, fingers=SQUEEZE, settle=0.5)
-        move("lift_book", 2.0, lift=lift_for(CARRY_TCP_Z))
-        move("back_off", 1.5, base=(0.25, pick[1]))
-        move("drive_to_shelf", 9.0, base=(0.30, slot[1]))
-        # Book bottom 8 mm above the shelf board before sliding in.
-        move("lower_to_slot", 2.0, lift=lift_for(SHELVE_SLOT[2] + GRIP_ABOVE_CENTRE + 0.008))
-        move("insert_book", 4.5, base=slot, settle=0.5)
-        move("release", 1.5, fingers=OPEN, settle=0.5)
-        move("withdraw", 2.5, base=(slot[0] - 0.35, slot[1]))
-    joint_move("stow_arm", 2.5, stow_q("right", state["lift"] + 0.04), lift=state["lift"] + 0.04)
+    def stow(phase, side):
+        lift = state["lift"] + 0.04
+        joint_move(phase, 2.5, side, stow_q(side, lift), lift=lift)
+
+    move("start", 1.5, fingers={"left": OPEN, "right": OPEN})
+    # Right arm: return box -> bookcase A top row.
+    pick = base_for(RETURN_BOX_BOOK, "right")
+    slot = base_for(SHELVE_SLOT, "right")
+    joint_move("return/ready_arm", 2.5, "right", q_work["right"], lift=lift_for(RETURN_BOX_BOOK[2] + GRIP_ABOVE_CENTRE))
+    move("return/drive_to_counter", 5.0, base=(pick[0] - 0.17, pick[1]))
+    move("return/insert_jaws", 2.5, base=pick, settle=0.5)
+    move("return/grip", 1.5, fingers={"right": SQUEEZE}, settle=0.5)
+    move("return/lift_book", 2.0, lift=lift_for(CARRY_TCP_Z))
+    move("return/back_off", 1.5, base=(0.25, pick[1]))
+    move("return/drive_to_shelf", 9.0, base=(0.30, slot[1]))
+    # Book bottom 8 mm above the shelf board before sliding in.
+    move("return/lower_to_slot", 2.0, lift=lift_for(SHELVE_SLOT[2] + GRIP_ABOVE_CENTRE + 0.008))
+    move("return/insert_book", 4.5, base=slot, settle=0.5)
+    move("return/release", 1.5, fingers={"right": OPEN}, settle=0.5)
+    move("return/withdraw", 2.5, base=(slot[0] - 0.35, slot[1]))
+    stow("return/stow_arm", "right")
+    # Left arm: bookcase B top row -> checkout box.
+    shelf = base_for(FETCH_BOOK, "left")
+    box = base_for(CHECKOUT_BOOK, "left")
+    grip_lift = lift_for(FETCH_BOOK[2] + GRIP_ABOVE_CENTRE)
+    joint_move("fetch/ready_arm", 2.5, "left", q_work["left"], lift=grip_lift)
+    move("fetch/drive_to_shelf", 3.0, base=(shelf[0] - 0.35, shelf[1]))
+    move("fetch/insert_jaws", 3.0, base=shelf, settle=0.5)
+    move("fetch/grip", 1.5, fingers={"left": SQUEEZE}, settle=0.5)
+    move("fetch/lift_book", 1.0, lift=grip_lift + 0.02)
+    move("fetch/pull_out", 4.0, base=(0.30, shelf[1]))
+    move("fetch/raise_to_carry", 2.0, lift=lift_for(CARRY_TCP_Z))
+    move("fetch/drive_to_counter", 9.0, base=(0.30, box[1]))
+    move("fetch/align_with_box", 1.5, base=box)
+    move("fetch/lower_into_box", 2.0, lift=lift_for(CHECKOUT_BOOK[2] + GRIP_ABOVE_CENTRE + 0.005), settle=0.5)
+    move("fetch/release", 1.5, fingers={"left": OPEN}, settle=0.5)
+    move("fetch/withdraw", 2.0, base=(box[0] - 0.15, box[1]))
+    stow("fetch/stow_arm", "left")
     move("leave", 3.0, base=(state["base"][0] - 0.25, state["base"][1]), lift=0.15)
     move("done", 2.0)
     return segments, initial
@@ -176,7 +182,6 @@ def parse_args():
     from isaaclab.app import AppLauncher
 
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--task", choices=sorted(TASKS), required=True)
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--stop-after", help="Debug: end after the named phase (the run is then unverified).")
     AppLauncher.add_app_launcher_args(parser)
@@ -220,7 +225,7 @@ class SwerveAnimator:
 
 
 def run(args, app):
-    """Execute one library task and record measured poses."""
+    """Execute the library round and record measured poses."""
     import torch
     from scipy.spatial.transform import Rotation
 
@@ -233,7 +238,7 @@ def run(args, app):
     from isaaclab_arena_examples.library.reference.manmaru_yor_library_scene import create_manmaru_library
 
     ik = ManmaruKinematics()
-    segments, initial = plan(ik, args.task)
+    segments, initial = plan(ik)
     animator = SwerveAnimator(ik)
     dt = 1 / 240
     sim = sim_utils.SimulationContext(sim_utils.SimulationCfg(dt=dt, device="cpu", use_fabric=False))
@@ -242,8 +247,8 @@ def run(args, app):
     cfg = make_manmaru_yor_cfg(position=(*segments[0].base, z0))
     cfg.spawn.articulation_props.fix_root_link = False
     cfg.spawn.activate_contact_sensors = False
-    cfg.init_state.joint_pos = {**initial, **{n: s * OPEN for n, s in zip(FINGER_JOINTS["right"], (1, -1))},
-                                **{n: s * OPEN for n, s in zip(FINGER_JOINTS["left"], (1, -1))}}
+    cfg.init_state.joint_pos = {**initial, **{n: s * OPEN for side in ARM_JOINTS
+                                              for n, s in zip(FINGER_JOINTS[side], (1, -1))}}
     cfg.actuators["fingers"].effort_limit_sim = FINGER_FORCE
     robot = Articulation(cfg)
     pad = sim_utils.RigidBodyMaterialCfg(static_friction=PAD_FRICTION, dynamic_friction=PAD_FRICTION)
@@ -265,24 +270,29 @@ def run(args, app):
     robot.set_joint_position_target_index(target=q)
     sim.forward()
     robot.update(dt)
-    book = books[TASKS[args.task]]
     capture = GenericCapture(sim, robot, books, args.output_dir, 30, color_reader=capture_colors)
-    titles = {"shelve": "shelve: return box -> bookcase A top row", "fetch": "fetch: bookcase B top row -> checkout box"}
-    report = {"success": False, "task": titles[args.task], "scene": metadata, "robot": "Manmaru YOR (YOR + 2x reBot B601-DM)",
+    report = {"success": False,
+              "task": "library round: right arm shelves the returned book, left arm fetches a book to the checkout box",
+              "scene": metadata, "robot": "Manmaru YOR (YOR + 2x reBot B601-DM)", "arm_for_book": ARM_FOR_BOOK,
               "limitations": [f"finger force {FINGER_FORCE} N (URDF 8 N) and pad friction {PAD_FRICTION}",
                               "base hovers 3 mm and follows root velocity commands; wheels are animated, not loaded",
                               "robot gravity disabled", "self collisions disabled",
                               "lift joint added to the official fixed mast model"],
               "phases": {}}
-    step, max_base_error, book_track = 0, 0.0, []
+    step, max_base_error = 0, 0.0
+    book_track = {name: [] for name in ARM_FOR_BOOK}
     targets = q.clone()
-    fingers = OPEN
+    fingers = {side: OPEN for side in ARM_JOINTS}
+
+    def book_position(name):
+        return books[name].data.root_link_pose_w.torch[0].numpy()
+
     try:
         with torch.inference_mode():
             for number, segment in enumerate(segments):
                 start_base = np.asarray(segments[max(0, number - 1)].base, dtype=float)
                 start_lift = float(targets[0, index[LIFT_JOINTS[0]]])
-                start_fingers = fingers
+                start_fingers = dict(fingers)
                 total = round((segment.duration + segment.settle) / dt)
                 for local in range(total):
                     assert app.is_running(), "Simulation closed."
@@ -303,12 +313,12 @@ def run(args, app):
                         position = s * (len(path) - 1)
                         k = min(int(position), len(path) - 2)
                         joint = path[k] + (path[k + 1] - path[k]) * (position - k)
-                        for name, value in zip(LEFT_ARM_JOINTS if side == "left" else RIGHT_ARM_JOINTS, joint):
+                        for name, value in zip(ARM_JOINTS[side], joint):
                             targets[0, index[name]] = float(value)
-                    if segment.fingers is not None:
-                        fingers = start_fingers + (segment.fingers - start_fingers) * s
-                        for name, sign in zip(FINGER_JOINTS["right"], (1, -1)):
-                            targets[0, index[name]] = sign * fingers
+                    for side, goal in segment.fingers.items():
+                        fingers[side] = start_fingers[side] + (goal - start_fingers[side]) * s
+                        for name, sign in zip(FINGER_JOINTS[side], (1, -1)):
+                            targets[0, index[name]] = sign * fingers[side]
                     steer, spin = animator.command(feed)
                     for name, value in steer.items():
                         targets[0, index[name]] = value
@@ -325,45 +335,43 @@ def run(args, app):
                     step += 1
                     capture.record(step, segment.phase)
                     if step % 24 == 0:
-                        finger_q = [float(robot.data.joint_pos.torch[0, index[n]]) for n in FINGER_JOINTS["right"]]
-                        book_track.append([step * dt, *book.data.root_link_pose_w.torch[0, :3].tolist(), *finger_q,
-                                           segment.phase])
-                book_pose = book.data.root_link_pose_w.torch[0].numpy()
+                        for name in ARM_FOR_BOOK:
+                            book_track[name].append([step * dt, *book_position(name)[:3].tolist()])
+                arm_tracking = {side: float((robot.data.joint_pos.torch[0, [index[n] for n in names]]
+                                             - targets[0, [index[n] for n in names]]).abs().max())
+                                for side, names in ARM_JOINTS.items()}
+                finger_q = {side: [round(float(robot.data.joint_pos.torch[0, index[n]]), 4) for n in FINGER_JOINTS[side]]
+                            for side in ARM_JOINTS}
                 report["phases"][segment.phase] = {
                     "end_time": step * dt, "base_goal": list(segment.base), "lift": segment.lift,
-                    "base": robot.data.root_link_pose_w.torch[0, :3].tolist(), "book": book_pose.tolist()}
-                arm = [index[n] for n in RIGHT_ARM_JOINTS]
-                tracking = float((robot.data.joint_pos.torch[0, arm] - targets[0, arm]).abs().max())
-                finger_q = [round(float(robot.data.joint_pos.torch[0, index[n]]), 4) for n in FINGER_JOINTS["right"]]
-                finger_t = [round(float(targets[0, index[n]]), 4) for n in FINGER_JOINTS["right"]]
-                tips = [np.round(robot.data.body_link_pose_w.torch[0, robot.body_names.index(f"right_finger_{k}_link"), :3]
-                                 .numpy(), 3).tolist() for k in ("left", "right")]
-                report["phases"][segment.phase].update(arm_tracking_rad=tracking, finger_q=finger_q, finger_target=finger_t)
-                print(f"[manmaru] {segment.phase}: t={step * dt:.1f}s book={np.round(book_pose[:3], 3).tolist()} "
-                      f"arm_err={tracking:.3f} fingers={finger_q}/{finger_t} finger_links={tips}", flush=True)
+                    "base": robot.data.root_link_pose_w.torch[0, :3].tolist(),
+                    "books": {name: book_position(name).tolist() for name in ARM_FOR_BOOK},
+                    "arm_tracking_rad": arm_tracking, "finger_q": finger_q}
+                summary = " ".join(f"{name}={np.round(book_position(name)[:3], 3).tolist()}" for name in ARM_FOR_BOOK)
+                print(f"[manmaru] {segment.phase}: t={step * dt:.1f}s {summary} "
+                      f"arm_err={ {k: round(v, 3) for k, v in arm_tracking.items()} } fingers={finger_q}", flush=True)
                 if segment.phase == args.stop_after:
                     break
         assert args.stop_after is None, f"Stopped after {args.stop_after} for debugging."
-        final = book.data.root_link_pose_w.torch[0].numpy()
-        upright = Rotation.from_quat(final[3:7]).apply([0, 0, 1])[2]
-        track = np.array([row[:4] for row in book_track], dtype=float)
-        lifted = track[:, 3].max() - track[0, 3]
-        if args.task == "fetch":
-            checks = {
-                "book_in_checkout_box": bool(abs(final[0] - CHECKOUT_BOOK[0]) < BOX_HALF[0] - 0.08
-                                             and abs(final[1] - CHECKOUT_BOOK[1]) < BOX_HALF[1] - 0.02
-                                             and abs(final[2] - CHECKOUT_BOOK[2]) < 0.02),
-                "book_upright": bool(upright > np.cos(np.radians(15))),
-            }
-        else:
-            checks = {
-                "book_in_shelf_slot": bool(abs(final[0] - SHELVE_SLOT[0]) < 0.03 and abs(final[1] - SHELVE_SLOT[1]) < 0.025
-                                           and abs(final[2] - SHELVE_SLOT[2]) < 0.01),
-                "book_upright": bool(upright > np.cos(np.radians(10))),
-            }
-        checks.update(book_lifted_over_10cm=bool(lifted > 0.10), base_tracking_under_5cm=max_base_error < 0.05)
-        report.update(success=all(checks.values()), checks=checks, final_book_pose=final.tolist(),
-                      book_up_axis_z=float(upright), max_base_error_m=max_base_error)
+        final = {name: book_position(name) for name in ARM_FOR_BOOK}
+        upright = {name: float(Rotation.from_quat(pose[3:7]).apply([0, 0, 1])[2]) for name, pose in final.items()}
+        lifted = {name: float(np.array(track)[:, 3].max() - track[0][3]) for name, track in book_track.items()}
+        shelved, fetched = final["return_book"], final["fetch_book"]
+        checks = {
+            "returned_book_in_shelf_slot": bool(abs(shelved[0] - SHELVE_SLOT[0]) < 0.03
+                                                and abs(shelved[1] - SHELVE_SLOT[1]) < 0.025
+                                                and abs(shelved[2] - SHELVE_SLOT[2]) < 0.01),
+            "returned_book_upright": bool(upright["return_book"] > np.cos(np.radians(10))),
+            "fetched_book_in_checkout_box": bool(abs(fetched[0] - CHECKOUT_BOOK[0]) < BOX_HALF[0] - 0.08
+                                                 and abs(fetched[1] - CHECKOUT_BOOK[1]) < BOX_HALF[1] - 0.02
+                                                 and abs(fetched[2] - CHECKOUT_BOOK[2]) < 0.02),
+            "fetched_book_upright": bool(upright["fetch_book"] > np.cos(np.radians(15))),
+            "both_books_lifted_over_10cm": all(value > 0.10 for value in lifted.values()),
+            "base_tracking_under_5cm": max_base_error < 0.05,
+        }
+        report.update(success=all(checks.values()), checks=checks,
+                      final_book_poses={name: pose.tolist() for name, pose in final.items()},
+                      book_up_axis_z=upright, book_lift_m=lifted, max_base_error_m=max_base_error)
     finally:
         report.update(steps=step, book_track=book_track)
         args.output_dir.mkdir(parents=True, exist_ok=True)
