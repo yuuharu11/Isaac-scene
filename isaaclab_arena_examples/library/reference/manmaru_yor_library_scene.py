@@ -46,7 +46,7 @@ LOOSE_ROOM = 0.075
 """Free shelf beyond the loose books, so they can slide."""
 SHELVE_SLOT = (1.35, GAP_LOW + (GAP_WIDTH + PUSH) / 2, LEVELS[2] + BOOK_SIZE[2] / 2)
 """Centre of the widened gap in bookcase A where the book belongs."""
-TROLLEY = (0.95, -0.80, 0.75)
+TROLLEY = (0.95, -0.89, 0.75)
 """Book trolley centre (X, Y) and top shelf surface height, next to bookcase A."""
 TROLLEY_BOOK = (TROLLEY[0] - 0.17 + BOOK_SIZE[0] / 2, TROLLEY[1], TROLLEY[2] + BOOK_SIZE[2] / 2)
 """Book to shelve, standing on the trolley top shelf with its spine towards the aisle."""
@@ -229,7 +229,7 @@ def create_manmaru_library(sim):
         box(f"{prefix}Handle", (0.025, length, 0.025), (tx + 0.17, ty, levels[-1] + 0.10), (0.45, 0.47, 0.50))
 
     # Book trolley of returned books parked beside bookcase A, and a spare one by the counter.
-    book_trolley("Trolley", TROLLEY[0], TROLLEY[1], 0.60, (0.32, TROLLEY[2]),
+    book_trolley("Trolley", TROLLEY[0], TROLLEY[1], 0.48, (0.32, TROLLEY[2]),
                  ((TROLLEY_BOOK[1] - SLOT_HALF_GAP, TROLLEY_BOOK[1] + SLOT_HALF_GAP),))
     book_trolley("SpareTrolley", 0.20, -3.05, 0.80, (0.20, 0.55))
 
@@ -280,9 +280,12 @@ def create_manmaru_library(sim):
         )
         books[name] = RigidObject(RigidObjectCfg(
             prim_path=path, spawn=cfg, init_state=RigidObjectCfg.InitialStateCfg(pos=(xyz[0], xyz[1], xyz[2] + 0.001))))
+        # Covers and spine stand 0.5 mm proud of the page block on every shared face, so no two visible
+        # faces are coplanar and the renderer cannot flicker between the cover and page colours.
         for side in (-1, 1):
-            box(f"Cover{side + 1}", (depth, 0.002, height), (0, side * (width / 2 - 0.001), 0), color, parent=path)
-        box("Spine", (0.003, width, height), (-depth / 2 + 0.0015, 0, 0), color, parent=path)
+            box(f"Cover{side + 1}", (depth + 0.001, 0.002, height + 0.001),
+                (0.0005, side * (width / 2 - 0.0005), 0), color, parent=path)
+        box("Spine", (0.003, width + 0.002, height + 0.001), (-depth / 2 + 0.001, 0, 0), color, parent=path)
         box("Tag", (0.001, width * 0.77, 0.050), (-depth / 2 - 0.0004, 0, height / 4), (0.98, 0.98, 0.95), parent=path)
 
     dynamic_book("trolley_book", BOOK_SIZE, TROLLEY_BOOK, (0.66, 0.10, 0.08), 0.18)

@@ -36,10 +36,10 @@ CLOSE_UPS = {
 }
 """Eye and target of the fixed close-up cameras."""
 CLOSE_UP_PHASES = {
-    "pick/insert_jaws": "trolley", "pick/grip": "trolley", "pick/lift_book": "trolley", "pick/back_off": "trolley",
-    "gap/insert_paddle": "gap", "gap/push_books": "gap", "gap/withdraw": "gap",
-    "shelve/align_with_gap": "slot", "shelve/insert_book": "slot", "shelve/release": "slot",
-    "shelve/withdraw": "slot",
+    "pick/ready_arm": "trolley", "pick/reach": "trolley", "pick/grip": "trolley", "pick/lift_book": "trolley",
+    "pick/retract": "trolley",
+    "gap/ready_arm": "gap", "gap/insert_paddle": "gap", "gap/push_books": "gap", "gap/withdraw": "gap",
+    "shelve/set_height": "slot", "shelve/insert_book": "slot", "shelve/release": "slot", "shelve/withdraw": "slot",
 }
 """Phases shown by a close-up; every other phase uses the chase camera."""
 CUT_FADE_S = 0.4
