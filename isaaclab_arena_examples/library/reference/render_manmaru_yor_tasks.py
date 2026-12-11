@@ -17,6 +17,7 @@ from isaaclab_arena_examples.library.common.render_video import LibraryRenderer
 from isaaclab_arena_examples.library.reference.manmaru_yor_library_scene import (
     CHECKOUT_BOOK,
     FAR_BOOK,
+    FLUSH_BOOK,
     GAP_LOW,
     GAP_WIDTH,
     LOW_BOOK,
@@ -41,6 +42,7 @@ BOX_SHOT = ((CHECKOUT_BOOK[0] - 0.50, CHECKOUT_BOOK[1] - 0.60, 1.45), (CHECKOUT_
 FETCH_PHASES = {
     "fetch/ready_arm": "shelf",
     "fetch/reach": "shelf",
+    "fetch/slide_in_blades": "shelf",
     "fetch/grip": "shelf",
     "fetch/pull_out": "shelf",
     "fetch/raise_book": "shelf",
@@ -93,6 +95,15 @@ SHOTS = {
             "checkout": "3/3  Stand it in the checkout box",
         },
         "close_ups": {"shelf": fetch_shot(LOW_BOOK, low=True), "box": BOX_SHOT},
+        "phases": FETCH_PHASES,
+    },
+    "fetch_spatula": {
+        "stages": {
+            "fetch": "1/3  Slide the spatula blades beside the book and draw it out",
+            "carry": "2/3  Carry it to the counter",
+            "checkout": "3/3  Stand it in the checkout box",
+        },
+        "close_ups": {"shelf": fetch_shot(FLUSH_BOOK), "box": BOX_SHOT},
         "phases": FETCH_PHASES,
     },
 }

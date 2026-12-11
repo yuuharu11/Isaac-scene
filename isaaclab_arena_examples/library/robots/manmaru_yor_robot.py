@@ -59,6 +59,10 @@ FINGER_PAD = (0.05, 0.004, 0.032)
 """Finger pad collision box (approach length, thickness, height) in metres."""
 FINGER_PAD_INNER = 0.0105
 """Distance of the pad's inner face from the jaw centre at zero finger travel, in metres."""
+SPATULA_BLADE = (0.14, 0.002, 0.06)
+"""Spatula blade (length along the approach axis, thickness, height) in metres."""
+SPATULA_AHEAD = 0.12
+"""How far a spatula blade reaches past the fingertip; its inner face continues the finger pad's."""
 
 
 def patch_urdf(source=SOURCE_URDF, target=PATCHED_URDF):
@@ -281,6 +285,43 @@ def usd_path():
     """Return the converted USD path, overridable with MANMARU_YOR_USD."""
     default = next(iter(sorted(USD_DIR.glob(f"**/{ROBOT_NAME}*.usd*"))), USD_DIR / ROBOT_NAME / f"{ROBOT_NAME}.usda")
     return Path(os.environ.get("MANMARU_YOR_USD", default))
+
+
+def add_spatula_blades(sim_utils, stage, robot_path, side="right"):
+    """Attach a thin spatula blade to each finger of one gripper; call after spawning and before reset.
+
+    The blades are extra colliders of the finger bodies, so they move with the fingers and inherit the
+    finger physics material. Thin blades slide into the narrow gaps beside a shelved book and grip it there.
+
+    Args:
+        sim_utils: The isaaclab.sim module.
+        stage: USD stage holding the spawned robot.
+        robot_path: Prim path of the spawned robot.
+        side: "right" or "left" gripper.
+
+    Returns:
+        Prim paths of the two blades.
+    """
+    from pxr import Usd, UsdPhysics
+
+    length, thickness, height = SPATULA_BLADE
+    cfg = sim_utils.CuboidCfg(
+        size=SPATULA_BLADE,
+        collision_props=sim_utils.CollisionPropertiesCfg(contact_offset=0.001, rest_offset=0.0),
+        visual_material=sim_utils.PreviewSurfaceCfg(diffuse_color=(0.74, 0.76, 0.80), metallic=0.6, roughness=0.35),
+    )
+    paths = []
+    for prim in Usd.PrimRange(stage.GetPrimAtPath(robot_path)):
+        name = prim.GetName()
+        if not name.startswith(f"{side}_finger_") or not prim.HasAPI(UsdPhysics.RigidBodyAPI):
+            continue
+        # Finger frame: x is the approach axis (tip at 0), y the stroke axis; the right finger mirrors y.
+        sign = 1.0 if name.endswith("_finger_left_link") else -1.0
+        path = f"{prim.GetPath()}/SpatulaBlade"
+        cfg.func(path, cfg, translation=(SPATULA_AHEAD - length / 2, sign * (FINGER_PAD_INNER + thickness / 2), 0.0))
+        paths.append(path)
+    assert len(paths) == 2, f"Expected two {side} finger bodies, found {paths}"
+    return paths
 
 
 def capture_colors(prim, mesh, cache):

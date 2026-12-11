@@ -9,8 +9,9 @@ The working bookcase stands against the rear wall with its top shelf at 0.80 m, 
 reBot arms reach with the tool level. A book trolley beside it holds the book to shelve. The top row of the
 working case leaves a gap narrower than that book; the books just right of the gap are dynamic so an arm can
 push them aside. Two requested books stick out of their rows, as patrons often leave them: one on the top shelf
-of bookcase C at the far end of the room and one on the bottom shelf of bookcase B. Books on the rows holding a
-task book are fixed colliders and everything else is decoration.
+of bookcase C at the far end of the room and one on the bottom shelf of bookcase B. A third requested book stands
+flush on the top shelf of bookcase B with a little room on each side, for the spatula gripper. Books on the rows
+holding a task book are fixed colliders and everything else is decoration.
 """
 
 import numpy as np
@@ -60,6 +61,10 @@ LOW_BOOK = (SPINE_X - PROTRUDE + BOOK_SIZE[0] / 2, WORK_CASES["B"] - 0.12, LEVEL
 """Requested book on the bottom shelf of bookcase B."""
 REQUEST_CLEARANCE = 0.003
 """Free space on each side of a requested book in its row."""
+FLUSH_BOOK = (SPINE_X + BOOK_SIZE[0] / 2, WORK_CASES["B"] + 0.20, LEVELS[2] + BOOK_SIZE[2] / 2)
+"""Requested book on the top shelf of bookcase B, flush with its row, for the spatula gripper."""
+FLUSH_CLEARANCE = 0.010
+"""Free space on each side of the flush book, where the spatula blades slide in."""
 COUNTER_TOP = 0.86
 RETURN_BOX = (0.85, -2.10)
 CHECKOUT_BOX = (0.85, -1.55)
@@ -220,11 +225,15 @@ class _LibraryBuilder:
         shelved = 0
         loose_end = GAP_LOW + GAP_WIDTH + len(NEIGHBOUR_HEIGHTS) * (NEIGHBOUR_SIZE[1] + 0.001) + LOOSE_ROOM
 
-        def around(book):
-            half = BOOK_SIZE[1] / 2 + REQUEST_CLEARANCE
+        def around(book, clearance=REQUEST_CLEARANCE):
+            half = BOOK_SIZE[1] / 2 + clearance
             return ((book[1] - half, book[1] + half),)
 
-        keep = {"A": {2: ((GAP_LOW - 0.066, loose_end),)}, "B": {0: around(LOW_BOOK)}, "C": {2: around(FAR_BOOK)}}
+        keep = {
+            "A": {2: ((GAP_LOW - 0.066, loose_end),)},
+            "B": {0: around(LOW_BOOK), 2: around(FLUSH_BOOK, FLUSH_CLEARANCE)},
+            "C": {2: around(FAR_BOOK)},
+        }
         sign_colors = {"A": (0.20, 0.42, 0.62), "B": (0.62, 0.32, 0.18), "C": (0.28, 0.50, 0.30)}
         for letter, cy in WORK_CASES.items():
             shelved += self.low_bookcase(f"Case{letter}", cy, keep_clear=keep.get(letter), working=letter in keep)
@@ -441,8 +450,8 @@ def create_manmaru_library(sim):
         sim: Simulation context before reset.
 
     Returns:
-        Mapping of "trolley_book", "neighbour0".."neighbour2", "far_book" and "low_book" to rigid objects, and
-        scene metadata.
+        Mapping of "trolley_book", "neighbour0".."neighbour2", "far_book", "low_book" and "flush_book" to rigid
+        objects, and scene metadata.
     """
     import isaaclab.sim as sim_utils
     from isaaclab.assets import RigidObject, RigidObjectCfg
@@ -459,7 +468,11 @@ def create_manmaru_library(sim):
     build.dynamic_book(
         books, RigidObject, RigidObjectCfg, "trolley_book", BOOK_SIZE, TROLLEY_BOOK, (0.66, 0.10, 0.08), 0.18
     )
-    for name, xyz, color in (("far_book", FAR_BOOK, (0.16, 0.36, 0.62)), ("low_book", LOW_BOOK, (0.20, 0.52, 0.30))):
+    for name, xyz, color in (
+        ("far_book", FAR_BOOK, (0.16, 0.36, 0.62)),
+        ("low_book", LOW_BOOK, (0.20, 0.52, 0.30)),
+        ("flush_book", FLUSH_BOOK, (0.82, 0.50, 0.12)),
+    ):
         build.dynamic_book(books, RigidObject, RigidObjectCfg, name, BOOK_SIZE, xyz, color, 0.18)
     y = GAP_LOW + GAP_WIDTH
     for i, height in enumerate(NEIGHBOUR_HEIGHTS):
@@ -483,6 +496,7 @@ def create_manmaru_library(sim):
         "shelve_slot": SHELVE_SLOT,
         "far_book": FAR_BOOK,
         "low_book": LOW_BOOK,
+        "flush_book": FLUSH_BOOK,
         "checkout_book": CHECKOUT_BOOK,
         "gap_initial_m": GAP_WIDTH,
         "gap_after_push_m": GAP_WIDTH + PUSH,

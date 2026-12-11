@@ -14,6 +14,10 @@ book, grips the part of the book that sticks out of its row, slides it out along
 stand it in the checkout box. fetch_far takes it from the top shelf of the farthest bookcase; fetch_low from the
 bottom shelf, below the reach of a level gripper, so the gripper tilts down while the jaws stay level.
 
+fetch_spatula: the right gripper carries two thin spatula blades that reach past its fingertips. The requested
+book stands flush with its row on the top shelf of bookcase B, so nothing sticks out to grip; the blades slide
+into the narrow gaps on both sides of the book, squeeze it and draw it out, and the book goes to the checkout box.
+
 Grippers hold by friction only. The base is a floating, gravity-free articulation that hovers 3 mm above the
 floor and follows a holonomic path through root velocity commands (the swerve modules are steered and spun to
 match but do not carry load). The base only travels with both arms folded; once it stands in front of its
@@ -28,11 +32,14 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from isaaclab_arena_examples.library.reference.manmaru_yor_library_scene import (
+    BOOK_SIZE,
     BOX_HALF,
+    CASE_FRONT_X,
     CHECKOUT_BOOK,
     COUNTER_TOP,
     FAR_BOOK,
     FLOOR_Z,
+    FLUSH_BOOK,
     GAP_LOW,
     GAP_WIDTH,
     LEVELS,
@@ -51,11 +58,12 @@ from isaaclab_arena_examples.library.robots.manmaru_yor_robot import (
     STEERING_JOINTS,
     WHEEL_JOINTS,
     WHEEL_RADIUS,
+    add_spatula_blades,
 )
 
 NEIGHBOURS = tuple(f"neighbour{i}" for i in range(len(NEIGHBOUR_HEIGHTS)))
 """Loose books the helper arm pushes in the shelve task."""
-BOOKS = ("trolley_book", *NEIGHBOURS, "far_book", "low_book")
+BOOKS = ("trolley_book", *NEIGHBOURS, "far_book", "low_book", "flush_book")
 """Dynamic books in the scene."""
 ARM_JOINTS = {"left": LEFT_ARM_JOINTS, "right": RIGHT_ARM_JOINTS}
 SIDE_SIGN = {"right": 1.0, "left": -1.0}
@@ -83,8 +91,14 @@ PAD_FRICTION = 1.5
 """Static and dynamic friction of the finger pads (averaged with the book's 0.5)."""
 FETCH_GRIP_DEPTH = 0.04
 """Book centre ahead of the tool centre when fetching: the jaws hold the protruding part, 2 cm clear of the row."""
-PULL = 0.17
-"""Distance the requested book is slid out of its row."""
+CASE_EXIT_X = CASE_FRONT_X - 0.055
+"""The requested book is slid out until its back edge is here, clear of the case before it is lifted."""
+SPATULA_GRIP_DEPTH = 0.10
+"""Book centre ahead of the tool centre with spatula blades: fingertips 2 cm clear of the flush row."""
+BLADE_OPEN = 0.0105
+"""Finger travel while the blades slide in: 3.5 mm clear of the book, 4.5 mm clear of its neighbours."""
+SPATULA_TUCK = (0.19, -0.26, 0.25)
+"""Right tool centre while carrying a book held farther out on the blades."""
 AISLE_X = 0.30
 """Base X while driving along the aisle between the counter and the bookcases."""
 CARRY_LIFT = 0.30
@@ -264,36 +278,43 @@ def plan_shelve(p):
     p.move("done", 2.0)
 
 
-def plan_fetch(p, book, pitch, reach_x):
-    """Pull a protruding book from its shelf, carry it down the aisle and stand it in the checkout box.
+def plan_fetch(p, book, pitch, reach_x, spatula=False):
+    """Pull a requested book from its shelf, carry it down the aisle and stand it in the checkout box.
 
     Args:
         p: Planner at the counter.
         book: Book centre on the shelf.
         pitch: Downward tilt of the gripper in degrees (the jaw stroke stays level, so the book stays upright).
         reach_x: Forward tool-centre offset of the work pose from the base.
+        spatula: Slide spatula blades in beside a flush book, instead of gripping the part that sticks out.
     """
+    depth = SPATULA_GRIP_DEPTH if spatula else FETCH_GRIP_DEPTH
     grip_z = book[2] + GRIP_ABOVE_CENTRE
     # Lowest lift that reaches the grip height, so low shelves need the least forward lean.
     lift = float(np.clip(grip_z - p.z0 - p.plate0 - WORK_REACH[2], 0.02, 0.6))
     p.set_work("right", (reach_x, WORK_REACH[1], grip_z - p.z0 - p.plate0 - lift), pitched(pitch))
     p.move("start", 1.5, fingers={"left": OPEN, "right": OPEN})
-    shelf = p.base_for(book, "right", FETCH_GRIP_DEPTH)
+    shelf = p.base_for(book, "right", depth)
     p.move("fetch/drive_to_aisle", 2.5, base=(AISLE_X, p.base[1]))
     p.move("fetch/drive_to_shelf", 7.0, base=(AISLE_X, shelf[1]))
     p.move("fetch/approach_shelf", 2.5, base=shelf, settle=0.3)
     p.move("fetch/set_height", 2.0, lift=lift)
-    p.ready("fetch/ready_arm", 2.5, "right", approach=pitched(pitch))
-    p.cart_move("fetch/reach", 2.5, "right", p.work["right"], settle=0.5)
+    # Spatula blades close to just wider than the book, so they fit the gaps beside it.
+    p.ready(
+        "fetch/ready_arm", 2.5, "right", fingers={"right": BLADE_OPEN} if spatula else None, approach=pitched(pitch)
+    )
+    p.cart_move("fetch/slide_in_blades" if spatula else "fetch/reach", 2.5, "right", p.work["right"], settle=0.5)
     p.move("fetch/grip", 1.5, fingers={"right": SQUEEZE}, settle=0.5)
     wx, wy, wz = p.work["right"]
     # Slide the book out along the shelf, raised a few millimetres so it does not drag on the board.
-    p.cart_move("fetch/pull_out", 3.0, "right", (wx - PULL, wy, wz + 0.006), settle=0.3)
+    pull = book[0] + BOOK_SIZE[0] / 2 - CASE_EXIT_X
+    p.cart_move("fetch/pull_out", 3.0, "right", (wx - pull, wy, wz + 0.006), settle=0.3)
     p.move("fetch/raise_book", 2.5, lift=max(lift, CARRY_LIFT if pitch == 0 else PITCHED_CARRY_LIFT))
     # The checkout work pose keeps the tilt, so the held book stays upright.
     p.set_work("right", WORK_REACH, pitched(pitch))
-    p.cart_move("fetch/tuck_book", 3.0, "right", TUCK if pitch == 0 else PITCHED_TUCK)
-    counter = p.base_for(CHECKOUT_BOOK, "right", FETCH_GRIP_DEPTH)
+    tuck = SPATULA_TUCK if spatula else TUCK if pitch == 0 else PITCHED_TUCK
+    p.cart_move("fetch/tuck_book", 3.0, "right", tuck)
+    counter = p.base_for(CHECKOUT_BOOK, "right", depth)
     p.move("carry/back_off", 2.5, base=(AISLE_X, p.base[1]))
     p.move("carry/drive_to_counter", 8.0, base=(AISLE_X, counter[1]))
     p.move("carry/approach_counter", 2.0, base=counter, settle=0.3)
@@ -336,8 +357,19 @@ TASKS = {
         "book": "low_book",
         "start": (0.05, -1.34),
     },
+    "fetch_spatula": {
+        "title": (
+            "spatula fetch: slide spatula blades beside a flush book on the top shelf of bookcase B, draw it out and"
+            " stand it in the checkout box"
+        ),
+        "video": "manmaru-yor-spatula-fetch",
+        "book": "flush_book",
+        "start": (0.05, -1.34),
+        "spatula": True,
+    },
 }
-"""Task name: report title, video name, the book it moves and the start base position."""
+"""Task name: report title, video name, the book it moves, the start base position and whether the right gripper
+carries spatula blades."""
 
 
 def plan(ik, task):
@@ -355,8 +387,10 @@ def plan(ik, task):
         plan_shelve(p)
     elif task == "fetch_far":
         plan_fetch(p, FAR_BOOK, 0.0, WORK_REACH[0])
-    else:
+    elif task == "fetch_low":
         plan_fetch(p, LOW_BOOK, LOW_PITCH, LOW_REACH_X)
+    else:
+        plan_fetch(p, FLUSH_BOOK, 0.0, WORK_REACH[0], spatula=True)
     return p.segments, p.initial
 
 
@@ -481,6 +515,9 @@ def run(args, app):
     }
     cfg.actuators["fingers"].effort_limit_sim = FINGER_FORCE
     robot = Articulation(cfg)
+    spatula = TASKS[args.task].get("spatula", False)
+    if spatula:
+        add_spatula_blades(sim_utils, sim.stage, cfg.prim_path, "right")
     pad = sim_utils.RigidBodyMaterialCfg(static_friction=PAD_FRICTION, dynamic_friction=PAD_FRICTION)
     pad.func("/World/Materials/GripperPad", pad)
     from pxr import Usd, UsdPhysics, UsdShade
@@ -515,6 +552,7 @@ def run(args, app):
             "robot gravity disabled",
             "self collisions disabled",
             "lift joint added to the official fixed mast model",
+            *(["right gripper fitted with 2 mm spatula blades reaching 12 cm past the fingertips"] if spatula else []),
         ],
         "phases": {},
     }
