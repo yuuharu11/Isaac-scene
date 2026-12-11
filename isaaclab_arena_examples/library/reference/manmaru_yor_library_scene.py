@@ -5,9 +5,10 @@
 
 """Build a library room sized for Manmaru YOR: low three-level bookcases, a circulation counter and a reading corner.
 
-The working bookcases stand against the rear wall with their top shelf at 0.80 m, which the YOR lift and the
-reBot arms reach with the tool level. Books on the working rows are fixed colliders; the two task books are
-dynamic. Everything outside the robot's aisle is decoration.
+The working bookcase stands against the rear wall with its top shelf at 0.80 m, which the YOR lift and the
+reBot arms reach with the tool level. A book trolley beside it holds the book to shelve. The top row of the
+working case leaves a gap narrower than that book; the books just right of the gap are dynamic so an arm can
+push them aside. Other books on the working row are fixed colliders and everything else is decoration.
 """
 
 import numpy as np
@@ -30,16 +31,28 @@ CASE_INNER = 1.0
 WORK_CASES = {"A": 0.0, "B": 1.06, "C": 2.12}
 """Centre Y of the low bookcases along the rear wall."""
 SLOT_HALF_GAP = 0.052
-"""Half of the free width around an empty slot or the book to fetch."""
-SHELVE_SLOT = (1.35, 0.05, LEVELS[2] + BOOK_SIZE[2] / 2)
-"""Empty top-row slot in bookcase A where the returned book belongs."""
-FETCH_BOOK = (1.35, 1.00, LEVELS[2] + BOOK_SIZE[2] / 2)
-"""Requested book on the top row of bookcase B."""
+"""Half of the free width around a book standing on the trolley."""
+GAP_LOW = 0.030
+"""Y of the fixed book face on the low side of the shelf gap in bookcase A."""
+GAP_WIDTH = 0.040
+"""Initial gap width: narrower than a book held between the finger pads (about 43 mm)."""
+NEIGHBOUR_SIZE = (0.16, 0.030)
+"""Depth and thickness of the loose books on the high side of the gap."""
+NEIGHBOUR_HEIGHTS = (0.23, 0.21, 0.24)
+"""Heights of the loose books, from the gap outwards."""
+PUSH = 0.035
+"""Distance the helper arm slides the loose books to widen the gap."""
+LOOSE_ROOM = 0.075
+"""Free shelf beyond the loose books, so they can slide."""
+SHELVE_SLOT = (1.35, GAP_LOW + (GAP_WIDTH + PUSH) / 2, LEVELS[2] + BOOK_SIZE[2] / 2)
+"""Centre of the widened gap in bookcase A where the book belongs."""
+TROLLEY = (0.95, -0.80, 0.75)
+"""Book trolley centre (X, Y) and top shelf surface height, next to bookcase A."""
+TROLLEY_BOOK = (TROLLEY[0] - 0.17 + BOOK_SIZE[0] / 2, TROLLEY[1], TROLLEY[2] + BOOK_SIZE[2] / 2)
+"""Book to shelve, standing on the trolley top shelf with its spine towards the aisle."""
 COUNTER_TOP = 0.86
-RETURN_BOX_BOOK = (0.85, -2.10, COUNTER_TOP + BOOK_SIZE[2] / 2)
-"""Returned book standing in the return box on the counter."""
-CHECKOUT_BOOK = (0.85, -1.55, COUNTER_TOP + BOOK_SIZE[2] / 2)
-"""Checkout box slot on the counter."""
+RETURN_BOX = (0.85, -2.10)
+CHECKOUT_BOX = (0.85, -1.55)
 BOX_HALF = (0.18, 0.15)
 """Inner half extents (X, Y) of the counter boxes; their walls rise 6 cm above the counter."""
 
@@ -58,7 +71,7 @@ def create_manmaru_library(sim):
         sim: Simulation context before reset.
 
     Returns:
-        Mapping of "return_book" and "fetch_book" to rigid objects, and scene metadata.
+        Mapping of "trolley_book" and "neighbour0".."neighbour2" to rigid objects, and scene metadata.
     """
     import isaaclab.sim as sim_utils
     from isaaclab.assets import RigidObject, RigidObjectCfg
@@ -145,10 +158,8 @@ def create_manmaru_library(sim):
 
     # Low working bookcases along the rear wall, with category signs on top.
     shelved = 0
-    keep = {
-        "A": {2: ((SHELVE_SLOT[1] - SLOT_HALF_GAP, SHELVE_SLOT[1] + SLOT_HALF_GAP),)},
-        "B": {2: ((FETCH_BOOK[1] - SLOT_HALF_GAP, FETCH_BOOK[1] + SLOT_HALF_GAP),)},
-    }
+    loose_end = GAP_LOW + GAP_WIDTH + len(NEIGHBOUR_HEIGHTS) * (NEIGHBOUR_SIZE[1] + 0.001) + LOOSE_ROOM
+    keep = {"A": {2: ((GAP_LOW - 0.066, loose_end),)}}
     sign_colors = {"A": (0.20, 0.42, 0.62), "B": (0.62, 0.32, 0.18), "C": (0.28, 0.50, 0.30)}
     for letter, cy in WORK_CASES.items():
         shelved += low_bookcase(f"Case{letter}", cy, keep_clear=keep.get(letter), working=letter in keep)
@@ -156,9 +167,12 @@ def create_manmaru_library(sim):
         box(f"Case{letter}SignBand", (0.002, 0.24, 0.03), (CASE_FRONT_X + 0.149, cy, CASE_TOP + 0.075),
             (0.96, 0.95, 0.90))
     shelved += low_bookcase("CaseD", -3.05)
-    # Yellow shelf-edge markers label the two task positions.
-    for name, (x, y, _) in (("ShelveSlot", SHELVE_SLOT), ("Fetch", FETCH_BOOK)):
-        box(f"{name}Marker", (0.004, 0.08, 0.006), (CASE_FRONT_X - 0.002, y, LEVELS[2] - 0.02), (0.95, 0.80, 0.20))
+    # Two fixed books end flush on the low side of the gap.
+    for i, (height, color) in enumerate(((0.22, BOOK_PALETTE[0]), (0.24, BOOK_PALETTE[4]))):
+        y = GAP_LOW - 0.0305 * (i + 0.5) - 0.0005 * i
+        box(f"GapFixedBook{i}", (0.16, 0.030, height), (SPINE_X + 0.08, y, LEVELS[2] + height / 2), color, True)
+    box("ShelveSlotMarker", (0.004, 0.08, 0.006), (CASE_FRONT_X - 0.002, SHELVE_SLOT[1], LEVELS[2] - 0.02),
+        (0.95, 0.80, 0.20))
 
     # Windows above the low bookcases and on the side wall.
     for i, y in enumerate((-2.9, -1.0, 0.53, 2.12)):
@@ -182,7 +196,7 @@ def create_manmaru_library(sim):
     box("CounterFrontBand", (0.004, counter_len - 0.06, 0.10), (0.688, counter_y, 0.62), DARK_WOOD)
     box("CounterKick", (0.004, counter_len - 0.06, 0.08), (0.688, counter_y, FLOOR_Z + 0.04), DARK_WOOD)
     box_colors = {"Return": (0.70, 0.40, 0.16), "Checkout": (0.14, 0.45, 0.55)}
-    for name, (bx, by, _) in (("Return", RETURN_BOX_BOOK), ("Checkout", CHECKOUT_BOOK)):
+    for name, (bx, by) in (("Return", RETURN_BOX), ("Checkout", CHECKOUT_BOX)):
         color = box_colors[name]
         for side in (-1, 1):
             box(f"{name}BoxSide{side + 1}", (2 * BOX_HALF[0], 0.012, 0.06),
@@ -199,17 +213,25 @@ def create_manmaru_library(sim):
     box("Keyboard", (0.12, 0.05, 0.012), (0.86, -2.40, COUNTER_TOP + 0.006), (0.20, 0.20, 0.22))
     box("Scanner", (0.06, 0.05, 0.04), (0.98, -1.23, COUNTER_TOP + 0.02), (0.18, 0.19, 0.20))
 
-    # Book trolley waiting by the counter.
-    tx, ty = 0.20, -3.05
-    for level, z in enumerate((0.20, 0.55)):
-        box(f"TrolleyShelf{level}", (0.36, 0.80, 0.02), (tx, ty, z), (0.55, 0.57, 0.60))
-        book_row(f"TrolleyRow{level}", ty, z + 0.01, 0.38, x_spine=tx - 0.17)
-    for sx in (-1, 1):
-        for sy in (-1, 1):
-            box(f"TrolleyPost{sx + 1}{sy + 1}", (0.025, 0.025, 0.80), (tx + sx * 0.17, ty + sy * 0.39, 0.38),
-                (0.45, 0.47, 0.50))
-            cylinder(f"TrolleyWheel{sx + 1}{sy + 1}", 0.03, 0.02, (tx + sx * 0.17, ty + sy * 0.39, FLOOR_Z + 0.03),
-                     (0.1, 0.1, 0.1), axis="X")
+    def book_trolley(prefix, tx, ty, length, levels, keep_clear=()):
+        """Two-tier book trolley with books facing -X; only the top shelf collides."""
+        for level, z in enumerate(levels):
+            top = level == len(levels) - 1
+            box(f"{prefix}Shelf{level}", (0.36, length, 0.02), (tx, ty, z - 0.01), (0.55, 0.57, 0.60), top)
+            book_row(f"{prefix}Row{level}", ty, z, length / 2 - 0.02, keep_clear if top else (), x_spine=tx - 0.17)
+        post = levels[-1] + 0.10 - FLOOR_Z
+        for sx in (-1, 1):
+            for sy in (-1, 1):
+                box(f"{prefix}Post{sx + 1}{sy + 1}", (0.025, 0.025, post),
+                    (tx + sx * 0.17, ty + sy * (length / 2 - 0.01), FLOOR_Z + post / 2), (0.45, 0.47, 0.50))
+                cylinder(f"{prefix}Wheel{sx + 1}{sy + 1}", 0.03, 0.02,
+                         (tx + sx * 0.17, ty + sy * (length / 2 - 0.01), FLOOR_Z + 0.03), (0.1, 0.1, 0.1), axis="X")
+        box(f"{prefix}Handle", (0.025, length, 0.025), (tx + 0.17, ty, levels[-1] + 0.10), (0.45, 0.47, 0.50))
+
+    # Book trolley of returned books parked beside bookcase A, and a spare one by the counter.
+    book_trolley("Trolley", TROLLEY[0], TROLLEY[1], 0.60, (0.32, TROLLEY[2]),
+                 ((TROLLEY_BOOK[1] - SLOT_HALF_GAP, TROLLEY_BOOK[1] + SLOT_HALF_GAP),))
+    book_trolley("SpareTrolley", 0.20, -3.05, 0.80, (0.20, 0.55))
 
     # Reading corner by the side windows.
     for t, (x, y) in enumerate(((-1.75, 2.55), (-0.35, 2.55))):
@@ -242,35 +264,42 @@ def create_manmaru_library(sim):
         sphere(f"Plant{p}LeavesTop", 0.20, (x + 0.05, y - 0.04, 0.88), (0.26, 0.52, 0.25))
 
     books = {}
-    for name, xyz, color in (
-        ("return_book", RETURN_BOX_BOOK, (0.66, 0.10, 0.08)),
-        ("fetch_book", FETCH_BOOK, (0.10, 0.50, 0.25)),
-    ):
+
+    def dynamic_book(name, size, xyz, color, mass):
+        """Spawn a rigid book with covers, spine and a call-number tag facing -X."""
+        depth, width, height = size
         path = "/World/Book_" + name
         cfg = sim_utils.CuboidCfg(
-            size=BOOK_SIZE,
+            size=size,
             rigid_props=sim_utils.RigidBodyPropertiesCfg(solver_position_iteration_count=32,
                                                          solver_velocity_iteration_count=8),
             collision_props=sim_utils.CollisionPropertiesCfg(contact_offset=0.001, rest_offset=0.0),
-            mass_props=sim_utils.MassPropertiesCfg(mass=0.18),
+            mass_props=sim_utils.MassPropertiesCfg(mass=mass),
             physics_material=friction,
             visual_material=sim_utils.PreviewSurfaceCfg(diffuse_color=(0.92, 0.89, 0.80)),
         )
         books[name] = RigidObject(RigidObjectCfg(
             prim_path=path, spawn=cfg, init_state=RigidObjectCfg.InitialStateCfg(pos=(xyz[0], xyz[1], xyz[2] + 0.001))))
         for side in (-1, 1):
-            box(f"Cover{side + 1}", (0.16, 0.002, 0.22), (0, side * 0.0165, 0), color, parent=path)
-        box("Spine", (0.003, 0.035, 0.22), (-0.0785, 0, 0), color, parent=path)
-        box("Tag", (0.001, 0.027, 0.050), (-0.0804, 0, 0.055), (0.98, 0.98, 0.95), parent=path)
+            box(f"Cover{side + 1}", (depth, 0.002, height), (0, side * (width / 2 - 0.001), 0), color, parent=path)
+        box("Spine", (0.003, width, height), (-depth / 2 + 0.0015, 0, 0), color, parent=path)
+        box("Tag", (0.001, width * 0.77, 0.050), (-depth / 2 - 0.0004, 0, height / 4), (0.98, 0.98, 0.95), parent=path)
+
+    dynamic_book("trolley_book", BOOK_SIZE, TROLLEY_BOOK, (0.66, 0.10, 0.08), 0.18)
+    y = GAP_LOW + GAP_WIDTH
+    for i, height in enumerate(NEIGHBOUR_HEIGHTS):
+        size = (NEIGHBOUR_SIZE[0], NEIGHBOUR_SIZE[1], height)
+        dynamic_book(f"neighbour{i}", size, (SPINE_X + size[0] / 2, y + size[1] / 2, LEVELS[2] + height / 2),
+                     BOOK_PALETTE[(2 * i + 1) % len(BOOK_PALETTE)], 0.15)
+        y += size[1] + 0.001
     return books, {
-        "room": "Manmaru library: low bookcases, circulation counter, reading corner",
+        "room": "Manmaru library: low bookcases, book trolley, circulation counter, reading corner",
         "case_top_m": CASE_TOP,
         "working_level_m": LEVELS[2],
+        "trolley_book": TROLLEY_BOOK,
         "shelve_slot": SHELVE_SLOT,
-        "fetch_book": FETCH_BOOK,
-        "return_box_book": RETURN_BOX_BOOK,
-        "checkout_book": CHECKOUT_BOOK,
-        "slot_clear_width_m": 2 * SLOT_HALF_GAP,
+        "gap_initial_m": GAP_WIDTH,
+        "gap_after_push_m": GAP_WIDTH + PUSH,
         "shelved_static_books": shelved,
         "static_prims": count["static"],
         "floor_z": FLOOR_Z,
