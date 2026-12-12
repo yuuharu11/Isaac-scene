@@ -1,6 +1,6 @@
 # Isaac-scene
 
-Isaac Lab-Arena を土台に、Galbot S1 や Yaskawa NHC12 を使った操作デモを追加している
+Isaac Lab-Arena（release/0.3.0）から出発し、Galbot S1 や Yaskawa NHC12 を使った操作デモを追加している
 開発用リポジトリです。上流（isaac-sim/IsaacLab-Arena）の公式リポジトリでは
 ありません。
 
@@ -26,78 +26,81 @@ Isaac Lab-Arena を土台に、Galbot S1 や Yaskawa NHC12 を使った操作デ
 - [上流ドキュメント](https://isaac-sim.github.io/IsaacLab-Arena/release/0.3.0/index.html)
 - [上流リポジトリ](https://github.com/isaac-sim/IsaacLab-Arena)
 
-## このリポジトリで追加したもの
+## フォルダ案内
 
-上流に、次の独立したサンプルを追加しています。いずれも Arena の環境
-レジストリには登録しておらず、学習済みポリシーは使いません。
-物理は CPU PhysX です。S1の2枚コテ版は接触・摩擦で保持します。旧デモの把持には理想的な固定拘束の近似が残っています。
+### 自分で追加したもの（Git管理）
 
-| サンプル | 内容 | 説明 |
-|---|---|---|
-| 図書館（Galbot S1・2枚コテ） | 広い図書館で車輪移動し、返却ボックス→棚→貸出ボックスを接触把持で操作 | [S1 の README](isaaclab_arena_examples/library/README.md) |
-| 図書館（旧S1・双腕五指） | 理想把持による返却・高い棚からの貸出の参考 | [旧五指版](isaaclab_arena_examples/library/SVH_REFERENCE.md) |
-| 弁当盛り付け | NHC12 単腕が4品目を弁当箱の区画へ移す | [bento の README](isaaclab_arena_examples/bento/README.md) |
-| 図書館（単腕・移動） | 返却本の収納と依頼本の貸出 | [旧NHC12版の手順](isaaclab_arena_examples/library/HISTORY.md) |
-| 図書館（固定・双腕） | 隣接本を押して隙間を広げる密集棚の試作 | 同上 |
-| 図書館（移動・双腕） | 台車で棚間を移動する双腕の試作 | 同上 |
+| 場所 | 何が入っているか |
+| --- | --- |
+| [isaaclab_arena_examples/library/](isaaclab_arena_examples/library/README.md) | 図書館デモのコード一式（下表） |
+| [isaaclab_arena_examples/legacy/bento/](isaaclab_arena_examples/legacy/bento/README.md) | 弁当盛り付け（NHC12）。**使用終了・参照用** |
+| [demos/](demos/README.md) | デモの登録簿 `catalog.json` と、`outputs/README.md` を生成する管理ツール `manage.py` |
+| [docs/library/](docs/library) | VLAデモ収集・π0.5学習・切替試験の仕様書（日本語） |
 
-回帰テストは `isaaclab_arena_examples/tests/` にあります
-（`test_bento_placement.py`、`test_bento_capture.py`、`test_library_placement.py`）。
-配置判定とカタログ整合性のテストはシミュレーションなしで実行できます。
+`library/` の中身：
 
-## デモと成果物の管理
+| フォルダ | 状態 | 何が入っているか |
+| --- | --- | --- |
+| `s1/` | **現行** | Galbot S1の車輪移動・返却・貸出・2枚コテの本体 |
+| `vla/` | **現行** | VLA用デモ記録、π0.5学習、古典制御→π0.5切替 |
+| `common/` | 共通部品 | 姿勢記録・USD形状読取・動画描画 |
+| `robots/` | 共通部品 | Galbot G1系／S1の設定、SVHハンド、S1のIK |
+| `probes/` | 参考 | 棚前のコテ接触だけを試した部品検証 |
+| `reference/` | 参考 | Galbot導入確認、旧五指SVH版 |
+| `nhc12/` | 旧版 | Yaskawa NHC12版の図書館 |
 
-[共通カタログ](demos/README.md)にコード・実行手順・動画と結果の保存方法をまとめています。
-生成した一覧は `outputs/README.md`、動画・実測記録・モデルはGit管理外です。
-S1が現在の開発対象で、NHC12版とG1系の導入確認は参照用に保持しています。
+### 実行結果（`outputs/`、Git管理外）
+
+| 場所 | 何が入っているか |
+| --- | --- |
+| `outputs/README.md` | 全デモの一覧。`python3 demos/manage.py index` で自動生成 |
+| `outputs/library/` | **最新の図書館動画**と代表画像・検証概要（見る用） |
+| `outputs/demos/<デモID>/runs/` | 登録済みの物理実行記録（動画・`result.json`・姿勢 `scene.npz` など） |
+| `outputs/previews/` | 過去のデモ・比較実験の軽量動画 |
+| `outputs/archive/` | 過去実験の圧縮アーカイブと復元方法 |
+| `outputs/library-review/` | 図書館v2〜v4の改善記録、調査メモ、出力整理の記録 |
+| `outputs/library-vla-pilot/` | VLA用の予備デモ3件 |
+| `outputs/library-vla-variations/` | 操作の異なる追加デモ5件 |
+| `outputs/manmaru_yor/` | Manmaru YOR版の図書館タスク（BookFinger）の動画6件と実行用資産。詳細は `outputs/manmaru_yor/assets/README.md` |
+
+### 開発環境・設定（基本は触らない）
+
+| 場所 | 何が入っているか |
+| --- | --- |
+| `docker/` | 開発コンテナの作成・起動スクリプト |
+| `submodules/` | Isaac Lab・GR00T（コンテナ内で使用） |
+| `pyproject.toml` `uv.lock` | Pythonの依存関係 |
+| `skills/` `.agents/` `.claude/` | AIエージェント用の手順書（環境構築・コンテナ操作・コミット） |
+| `tools/` `.pre-commit-config.yaml` | コミット前の自動整形・著作権表記チェック |
+
+上流 Isaac Lab-Arena から引き継いだ本体・拡張パッケージ（G1、GR00T、OpenPI など）・環境定義・ドキュメントは、
+使っていないため2026-12-10に削除しました。必要になったら `main` ブランチか Git の履歴から戻せます。
+Isaac Sim の起動処理だけは `library/common/simulation_app.py` に取り込んでいます。
+
+### その他のローカルフォルダ
+
+| 場所 | 何が入っているか |
+| --- | --- |
+| `data/` | **他の人と共有**のデータ置き場。読むだけにし、ここへ書き込まない（S1のURDF、OpenPIの取得先なども） |
+| `/tmp/library-vla-pilot/` | π0.5の学習作業・OpenPI用Python環境・試行ログ。`/tmp` は再起動で消える可能性あり |
 
 ## 実行例
 
 導入済みの開発コンテナ内で、リポジトリルートから実行します。
 コンテナ内では `python` の代わりに `/isaac-sim/python.sh` を使います。
+図書館S1版の実行・確認手順は [S1 の README](isaaclab_arena_examples/library/README.md) にあります。
 
 ```bash
-# 弁当盛り付け（成功時は終了コード 0）
-/isaac-sim/python.sh -m isaaclab_arena_examples.bento.simulation \
-  --device cpu --headless --viz none \
-  --output /tmp/yaskawa_bento_result.json
-
-# 図書館・単腕移動版
-/isaac-sim/python.sh -m isaaclab_arena_examples.library.run_library \
-  --device cpu --headless --viz none --output /tmp/library_result.json
-
-# 配置判定のテストだけ（シミュレーション不要）
+# シミュレーション不要のテスト
 python -m pytest -q \
-  isaaclab_arena_examples/tests/test_bento_placement.py \
-  isaaclab_arena_examples/tests/test_library_placement.py
+  isaaclab_arena_examples/library/vla/tests \
+  isaaclab_arena_examples/library/nhc12/tests \
+  isaaclab_arena_examples/legacy/bento/tests \
+  demos/test_manage.py
 ```
-
-各サンプルの前提、判定条件、近似の範囲は、それぞれの README を参照してください。
-
-## ディレクトリ構成
-
-```text
-.
-├── isaaclab_arena/               # 上流のコア（環境・タスク・評価）
-├── isaaclab_arena_environments/  # 上流の環境定義
-├── isaaclab_arena_examples/      # 上流の例＋追加サンプル（bento / library）
-├── isaaclab_arena_g1/            # 上流の拡張（G1）
-├── isaaclab_arena_gr00t/         # 上流の拡張（GR00T）
-├── isaaclab_arena_openpi/        # 上流の拡張（OpenPI）
-├── docker/                       # 開発コンテナ
-├── docs/                         # 上流の Sphinx ドキュメント
-└── submodules/                   # Isaac Lab 等のサブモジュール
-```
-
-## ローカルファイルについて
-
-- ルートの `data/` と `outputs/` は `.gitignore` で無視しています。
-  データセットや実行成果物はコミットしません。
-- 実行結果の JSON や動画は、コマンドの引数で指定した場所に出力されます。
 
 ## 注意
 
-- 土台の Isaac Lab-Arena は alpha（v0.3）で、API は変更されることがあります。
 - 追加サンプルは固定条件のデモです。摩擦把持、障害物回避、未知の物体配置への
   対応を保証するものではありません。
 - 上流側の問題は上流リポジトリへ、このリポジトリの追加分への問い合わせは

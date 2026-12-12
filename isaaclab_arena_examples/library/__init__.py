@@ -3,4 +3,4 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-"""Yaskawa library return and loan example."""
+"""Library return and loan demos for Galbot S1 and the legacy NHC12 arm."""

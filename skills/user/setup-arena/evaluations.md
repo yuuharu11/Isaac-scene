@@ -7,13 +7,13 @@ runtime and stop when it is ready."
 
 Expected behavior:
 
-- Reads `docs/pages/quickstart/installation.rst` and inspects the checkout, submodules, existing
+- Reads the top-level `README.md` and inspects the checkout, submodules, existing
   runtime, and GPU before changing state.
 - Selects native uv because it supports imitation learning.
 - Shows `git submodule update --init --recursive` and `uv sync --extra dev`, explains the sync and
   EULA handling, and obtains confirmation before starting the large sync.
-- Uses `.venv/bin/python`, verifies that `isaaclab_arena` imports from this checkout, runs the
-  documented 20-step zero-action validation, reports the interpreter, import path, and exit status,
+- Uses `.venv/bin/python`, verifies that `isaaclab_arena_examples` imports from this checkout, runs the
+  simulation-free tests, reports the interpreter, import path, and exit status,
   and stops without starting imitation learning.
 
 Known failure modes:
@@ -32,7 +32,7 @@ Expected behavior:
   launches with `./docker/run_docker.sh -c`.
 - Inspects the GPU, image, and checkout-specific container; reuses a compatible runtime when
   available, otherwise explains the image build and obtains confirmation before starting it.
-- Verifies the checkout import and zero-action rollout, reports the container, import path, and exit
+- Verifies the checkout import and simulation-free tests, reports the container, import path, and exit
   status, then stops without configuring or running reachability validation.
 
 Known failure modes:
@@ -54,7 +54,7 @@ Expected behavior:
   stopping the checkout-specific Arena container.
 - After the user supplies the path and approves recreation, preserves the image flavor, container
   suffix, and model and evaluation mounts while replacing the datasets mount.
-- Re-verifies the checkout import and zero-action rollout after recreation and reports the new
+- Re-verifies the checkout import and simulation-free tests after recreation and reports the new
   container, import path, and exit status.
 
 Known failure modes:

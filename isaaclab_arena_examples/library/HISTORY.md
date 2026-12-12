@@ -21,7 +21,7 @@
 IDマーク、各棚位置には同色のマークを付けています。返却ボックスは茶色、貸出ボックスは青緑色です。
 棚前で本を持ち上げて水平に抜き差しする経由点を使います。
 
-本IDと棚位置は [scene.py](scene.py) の `CATALOG` で対応付けています。
+本IDと棚位置は [scene.py](nhc12/scene.py) の `CATALOG` で対応付けています。
 探索は既知のカタログ情報による棚番の照合です。画像認識や未知の本の発見は行いません。
 台車移動は指定経路に沿ってキネマティックな台車とアームのルート姿勢を更新する方式です。
 車輪の駆動トルクや接地・スリップを評価する走行モデルではありません。
@@ -43,12 +43,12 @@ LIBRARY_PYTHON=/work/data/arena-runtime/python/cpython-3.12.15-linux-x86_64-gnu/
 LIBRARY_CAPTURE=/tmp/library-mobile-new
 
 "$LIBRARY_PYTHON" \
-  -c 'import sys,runpy; sys.path.append("/work/.venv/lib/python3.12/site-packages"); runpy.run_module("isaaclab_arena_examples.library.run_library",run_name="__main__")' \
+  -c 'import sys,runpy; sys.path.append("/work/.venv/lib/python3.12/site-packages"); runpy.run_module("isaaclab_arena_examples.library.nhc12.run_library",run_name="__main__")' \
   --device cpu --headless --viz none --capture-fps 10 \
   --capture-dir "$LIBRARY_CAPTURE" --output "$LIBRARY_CAPTURE/result.json"
 
 "$LIBRARY_PYTHON" \
-  -c 'import sys,runpy; sys.path.append("/work/.venv/lib/python3.12/site-packages"); runpy.run_module("isaaclab_arena_examples.library.render_video",run_name="__main__")' \
+  -c 'import sys,runpy; sys.path.append("/work/.venv/lib/python3.12/site-packages"); runpy.run_module("isaaclab_arena_examples.library.common.render_video",run_name="__main__")' \
   "$LIBRARY_CAPTURE"
 ```
 
@@ -58,7 +58,7 @@ CPU指定は物理計算用です。GPUは既存コンテナから見える割�
 公式NHC12 USDへのアクセスが必要です。ローカル資産は `--robot-usd /path/to/NHC12_A00.usd`。
 参照先のメッシュ等も元の構成で揃えてください。
 
-標準Arena環境では `/isaac-sim/python.sh -m isaaclab_arena_examples.library.run_library` でも起動できます。
+標準Arena環境では `/isaac-sim/python.sh -m isaaclab_arena_examples.library.nhc12.run_library` でも起動できます。
 GUIはRTX対応GPUとディスプレイが必要です。`--headless --viz none` を `--viz kit --keep-open` へ
 変更して表示します。`--inspect` は動作を開始せずシーンを確認します。
 `--max-steps` の既定値は80000、`--waypoint-timeout` は30秒です。
@@ -107,11 +107,11 @@ Docker新規作成、依存の再インストール、ホスト設定変更は�
 
 ```bash
 "$LIBRARY_PYTHON" \
-  -c 'import sys,runpy; sys.path.append("/work/.venv/lib/python3.12/site-packages"); runpy.run_module("isaaclab_arena_examples.library.crowded_shelf",run_name="__main__")' \
+  -c 'import sys,runpy; sys.path.append("/work/.venv/lib/python3.12/site-packages"); runpy.run_module("isaaclab_arena_examples.library.nhc12.crowded_shelf",run_name="__main__")' \
   --device cpu --headless --viz none --output-dir /tmp/library-crowded-new
 
 "$LIBRARY_PYTHON" \
-  -c 'import sys,runpy; sys.path.append("/work/.venv/lib/python3.12/site-packages"); runpy.run_module("isaaclab_arena_examples.library.render_crowded",run_name="__main__")' \
+  -c 'import sys,runpy; sys.path.append("/work/.venv/lib/python3.12/site-packages"); runpy.run_module("isaaclab_arena_examples.library.nhc12.render_crowded",run_name="__main__")' \
   /tmp/library-crowded-new
 ```
 
@@ -157,11 +157,11 @@ Docker新規作成、依存の再インストール、ホスト設定変更は�
 ```bash
 LIBRARY_DUAL_CAPTURE=/tmp/library-mobile-dual-new
 "$LIBRARY_PYTHON" \
-  -c 'import sys,runpy; sys.path.append("/work/.venv/lib/python3.12/site-packages"); runpy.run_module("isaaclab_arena_examples.library.mobile_dual",run_name="__main__")' \
+  -c 'import sys,runpy; sys.path.append("/work/.venv/lib/python3.12/site-packages"); runpy.run_module("isaaclab_arena_examples.library.nhc12.mobile_dual",run_name="__main__")' \
   --device cpu --headless --viz none --output-dir "$LIBRARY_DUAL_CAPTURE"
 
 "$LIBRARY_PYTHON" \
-  -c 'import sys,runpy; sys.path.append("/work/.venv/lib/python3.12/site-packages"); runpy.run_module("isaaclab_arena_examples.library.render_mobile_dual",run_name="__main__")' \
+  -c 'import sys,runpy; sys.path.append("/work/.venv/lib/python3.12/site-packages"); runpy.run_module("isaaclab_arena_examples.library.nhc12.render_mobile_dual",run_name="__main__")' \
   "$LIBRARY_DUAL_CAPTURE"
 ```
 
@@ -238,10 +238,10 @@ USDで確認した昇降関節は `torso_lift_joint1`（直動、0–0.735 m）�
 cd /work/.worktrees/galbot-library
 S1_CAPTURE=/tmp/galbot-s1-new
 "$LIBRARY_PYTHON" \
-  -c 'import sys,runpy; sys.path.append("/work/.venv/lib/python3.12/site-packages"); runpy.run_module("isaaclab_arena_examples.library.galbot_s1_bringup",run_name="__main__")' \
+  -c 'import sys,runpy; sys.path.append("/work/.venv/lib/python3.12/site-packages"); runpy.run_module("isaaclab_arena_examples.library.reference.galbot_s1_bringup",run_name="__main__")' \
   --device cpu --headless --viz none --output-dir "$S1_CAPTURE"
 "$LIBRARY_PYTHON" \
-  -c 'import sys,runpy; sys.path.append("/work/.venv/lib/python3.12/site-packages"); runpy.run_module("isaaclab_arena_examples.library.render_galbot_s1",run_name="__main__")' \
+  -c 'import sys,runpy; sys.path.append("/work/.venv/lib/python3.12/site-packages"); runpy.run_module("isaaclab_arena_examples.library.reference.render_galbot_s1",run_name="__main__")' \
   "$S1_CAPTURE" --preview-only
 ```
 
@@ -249,7 +249,7 @@ S1_CAPTURE=/tmp/galbot-s1-new
 
 ```bash
 "$LIBRARY_PYTHON" \
-  -c 'import sys,runpy; sys.path.append("/work/.venv/lib/python3.12/site-packages"); runpy.run_module("isaaclab_arena_examples.library.verify_s1_hands",run_name="__main__")' \
+  -c 'import sys,runpy; sys.path.append("/work/.venv/lib/python3.12/site-packages"); runpy.run_module("isaaclab_arena_examples.library.reference.verify_s1_hands",run_name="__main__")' \
   "$S1_CAPTURE"
 ```
 
@@ -305,11 +305,11 @@ PythonやIsaac Simの再インストール、新しいDockerコンテナは不�
 cd /work/.worktrees/galbot-library
 GALBOT_CAPTURE=/tmp/galbot-control-new
 "$LIBRARY_PYTHON" \
-  -c 'import sys,runpy; sys.path.append("/work/.venv/lib/python3.12/site-packages"); runpy.run_module("isaaclab_arena_examples.library.galbot_bringup",run_name="__main__")' \
+  -c 'import sys,runpy; sys.path.append("/work/.venv/lib/python3.12/site-packages"); runpy.run_module("isaaclab_arena_examples.library.reference.galbot_bringup",run_name="__main__")' \
   --device cpu --headless --viz none --output-dir "$GALBOT_CAPTURE"
 
 "$LIBRARY_PYTHON" \
-  -c 'import sys,runpy; sys.path.append("/work/.venv/lib/python3.12/site-packages"); runpy.run_module("isaaclab_arena_examples.library.render_galbot",run_name="__main__")' \
+  -c 'import sys,runpy; sys.path.append("/work/.venv/lib/python3.12/site-packages"); runpy.run_module("isaaclab_arena_examples.library.reference.render_galbot",run_name="__main__")' \
   "$GALBOT_CAPTURE"
 ```
 
