@@ -14,7 +14,7 @@ flush on the top shelf of bookcase B, for the BookFinger grippers: 1 cm of room 
 5 mm (7 mm in the BookFinger layout) before two loose books. Books on the rows
 holding a task book are fixed colliders and everything else is decoration.
 
-The dense variant packs the shelving row tighter: a 12 mm gap, five loose books and little free shelf beyond
+The dense variant packs the shelving row tighter: a 12 mm gap, nine loose books and little free shelf beyond
 them, so the gap must be held open while the book goes in. The BookFinger layout packs the trolley top shelf
 around the trolley book (9 mm gaps) and leaves 7 mm on the high side of the flush book, room for the closed
 BookFinger paddle.
@@ -59,7 +59,7 @@ SHELVE_SLOT = (1.35, GAP_LOW + (GAP_WIDTH + PUSH) / 2, LEVELS[2] + BOOK_SIZE[2] 
 """Centre of the widened gap in bookcase A where the book belongs."""
 DENSE_GAP_WIDTH = 0.012
 """Initial gap in the dense variant: room for the closed BookFinger paddle, not for a book."""
-DENSE_NEIGHBOUR_HEIGHTS = (0.23, 0.21, 0.24, 0.22, 0.20)
+DENSE_NEIGHBOUR_HEIGHTS = (0.23, 0.21, 0.24, 0.22, 0.20, 0.23, 0.25, 0.21, 0.22)
 """Heights of the loose books in the dense variant, from the gap outwards."""
 DENSE_ROOM = 0.055
 """Free shelf beyond the loose books in the dense variant."""
@@ -511,7 +511,7 @@ def create_manmaru_library(sim, dense=False, bookfinger=False):
 
     Args:
         sim: Simulation context before reset.
-        dense: Use the dense shelving row, with five loose books ("neighbour0".."neighbour4").
+        dense: Use the dense shelving row, with nine loose books ("neighbour0".."neighbour8").
         bookfinger: Use the BookFinger layout: a packed trolley shelf and a 7 mm gap beside the flush book.
 
     Returns:

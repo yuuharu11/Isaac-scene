@@ -23,7 +23,7 @@ book on a packed trolley shelf and takes it; the left paddle slides the loose bo
 carries the book into the widened gap and opens just enough to slide back out past it.
 
 shelve_spatula_hold: the BookFinger shelving round in the dense variant of the row, where the gap is only 12 mm
-and five loose books leave little free shelf. The left paddle pushes the loose books back and stays there to
+and nine loose books leave little free shelf. The left paddle pushes the loose books back and stays there to
 hold the gap open; both tool centres meet in front of the body, the left one lower. The right pair brings the
 book in 11 cm above its resting place, over the left jaw, lowers it into the held gap, and withdraws before the
 left paddle lets go.
@@ -128,7 +128,7 @@ SPATULA_GRIP_DEPTH = BOOK_SIZE[0] / 2 + BOOKFINGER_TIP - BOOKFINGER_INSERT
 PADDLE_INSERT = 0.025
 """Depth the closed BookFinger paddle enters a gap, all within the blades' thin part."""
 HOLD_PADDLE_INSERT = 0.04
-"""Paddle depth in the dense row: deeper pushes reach nearer the middle of five loose books, so they slide instead
+"""Paddle depth in the dense row: deeper pushes reach nearer the middle of the loose books, so they slide instead
 of turning about their back ends; at the spines the paddle is 9 mm thick, inside the 12 mm gap."""
 PADDLE_HALF = 0.0025
 """Half the thickness of the closed BookFinger paddle."""
