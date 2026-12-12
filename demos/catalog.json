@@ -24,7 +24,7 @@
       "simulation": "isaaclab_arena_examples.library.probes.s1_spatula_return",
       "renderer": "isaaclab_arena_examples.library.probes.render_spatula_probe",
       "video": "s1-library.mp4",
-      "notes": "棚前で傾斜本を退避して返却本を挿入。PhysXの重力・接触・摩擦で保持。本の固定拘束なし。台座固定・自己衝突は無効。比較実験は [2枚コテ](archive/README.md) と [1枚コテ](archive/README.md)。 [整理索引](library-review/experiment-index.md)。 [返却の検証詳細](archive/README.md)。 履歴は圧縮保管済み。復元手順は [アーカイブ一覧](archive/README.md)。",
+      "notes": "棚前で傾斜本を退避して返却本を挿入。PhysXの重力・接触・摩擦で保持。本の固定拘束なし。台座固定・自己衝突は無効。比較実験は [2枚コテ](archive/README.md) と [1枚コテ](archive/README.md)。 [返却の検証詳細](archive/README.md)。 履歴は圧縮保管済み。復元手順は [アーカイブ一覧](archive/README.md)。",
       "archive": "archive/shelf-contact-reference.tar.gz"
     },
     {

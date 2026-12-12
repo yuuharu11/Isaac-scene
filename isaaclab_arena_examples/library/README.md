@@ -71,7 +71,7 @@ python -m isaaclab_arena_examples.library.s1.s1_mobile_spatula \
 
 ## 従来版R2の記録
 
-> 返却2冊・貸出2冊のR2全工程を検証済み。測定結果と比較は [改善記録](/work/outputs/library-review/library-v2/README.md) に保存しています。
+> 返却2冊・貸出2冊のR2全工程を検証済み。測定結果と比較は [実行記録](/work/outputs/demos/library-s1-mobile-spatula/runs/20261023-library-v2-4books-r2/README.md) に保存しています（改善記録の文書は削除済み）。
 
 広い部屋、返却ボックス、書架、貸出ボックスで、左右の手首に付けた可変幅の2枚コテを使います。
 台車は実車輪で移動します。従来の1冊返却・1冊貸出に加え、返却2冊・貸出2冊を1往復で扱う構成と、
@@ -222,7 +222,7 @@ freezeした実行ソース・hash・引数は実行先の `source/` と `source
 | 返却2 | 0.21 mm | 1.62 mm | 98.1% | 合格 |
 | 貸出2 | 3.97 mm | 6.63 mm | 99.1% | 合格 |
 
-周囲の本の最大変位0.797 mm、工具の最大接触侵入0.0033 mm。予期しない工具／腕接触0件、10回の開閉待機はすべて実測静定を確認。[詳細測定・比較](/work/outputs/library-review/library-v2/README.md) と [実行記録](/work/outputs/demos/library-s1-mobile-spatula/runs/20261023-library-v2-4books-r2/README.md) を参照してください。
+周囲の本の最大変位0.797 mm、工具の最大接触侵入0.0033 mm。予期しない工具／腕接触0件、10回の開閉待機はすべて実測静定を確認。[実行記録](/work/outputs/demos/library-s1-mobile-spatula/runs/20261023-library-v2-4books-r2/README.md) を参照してください（詳細測定・比較の文書は削除済み）。
 
 ## 試行の整理
 
@@ -230,7 +230,7 @@ freezeした実行ソース・hash・引数は実行先の `source/` と `source
 - [2枚コテの比較・失敗例](probes/DUAL_SPATULA_STUDY.md)、[1枚コテの初期検討](probes/SPATULA_STUDY.md)。
 - [旧五指版の全体工程](reference/SVH_REFERENCE.md)：元の広い部屋の参考。理想把持と指定経路走行を含む。
 - [過去の実装](HISTORY.md)：NHC12、G1系など。旧コードと保存動画は保持する。
-- [今回の設計・描画・診断レビュー](/work/outputs/library-review/library-v2/analysis/README.md)：部分検証・契約検証の根拠。
+- 今回の設計・描画・診断レビュー（文書は削除済み）：部分検証・契約検証の根拠は各実行の `verification.json` を参照。
 
 動画・モデル・実測配列はGitへ追加せず、新しい実行IDへ保存します。
 旧版と診断を削除せず、検証済みの全体版の実行IDだけを `latest.json` に記録します。
