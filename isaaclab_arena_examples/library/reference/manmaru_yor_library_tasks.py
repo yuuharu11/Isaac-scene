@@ -18,6 +18,12 @@ shelve_spatula: the same round with spatula blades, two on the right gripper and
 blades take the trolley book on both sides, the left blade slides the loose books aside, and the right blades
 carry the book into the widened gap and open just enough to slide back out past it.
 
+shelve_spatula_hold: the spatula shelving round in the dense variant of the row, where the gap is only 12 mm and
+five loose books leave little free shelf. The left blade, on its -Y finger, pushes the loose books back and
+stays there to hold the gap open; both tool centres meet in front of the body, the left one lower. The right
+blades bring the book in 12 cm above the board, over the left jaw, lower it into the held gap, and withdraw
+before the left blade lets go.
+
 fetch_spatula: both grippers carry thin spatula blades that reach past their fingertips, two on the right and
 one on the left. The requested book stands flush with its row on the top shelf of bookcase B, so nothing sticks
 out to grip, and on one side only a 5 mm gap separates it from two loose books: too narrow for the right blade
@@ -43,6 +49,10 @@ from isaaclab_arena_examples.library.reference.manmaru_yor_library_scene import 
     CASE_FRONT_X,
     CHECKOUT_BOOK,
     COUNTER_TOP,
+    DENSE_GAP_WIDTH,
+    DENSE_NEIGHBOUR_HEIGHTS,
+    DENSE_SLOT,
+    DENSE_SLOT_WIDTH,
     FAR_BOOK,
     FLOOR_Z,
     FLUSH_BOOK,
@@ -76,8 +86,10 @@ NEIGHBOURS = tuple(f"neighbour{i}" for i in range(len(NEIGHBOUR_HEIGHTS)))
 """Loose books the helper arm pushes in the shelve task."""
 FLUSH_NEIGHBOURS = tuple(f"flush_neighbour{i}" for i in range(len(FLUSH_NEIGHBOUR_HEIGHTS)))
 """Loose books the left blade pushes aside in the spatula fetch task."""
+DENSE_NEIGHBOURS = tuple(f"neighbour{i}" for i in range(len(DENSE_NEIGHBOUR_HEIGHTS)))
+"""Loose books the left blade holds back in the dense shelving row."""
 BOOKS = ("trolley_book", *NEIGHBOURS, "far_book", "low_book", "flush_book", *FLUSH_NEIGHBOURS)
-"""Dynamic books in the scene."""
+"""Dynamic books in the default scene."""
 ARM_JOINTS = {"left": LEFT_ARM_JOINTS, "right": RIGHT_ARM_JOINTS}
 SIDE_SIGN = {"right": 1.0, "left": -1.0}
 HOVER = 0.003
@@ -118,6 +130,14 @@ BLADE_BACK_OFF = 0.006
 """Distance the left blade moves back off the pushed books before withdrawing."""
 BLADE_GAP_MARGIN = 0.003
 """Distance of the left blade from the loose book it starts to push in the shelve task."""
+DENSE_PUSH = DENSE_SLOT_WIDTH - DENSE_GAP_WIDTH + SPATULA_BLADE[1] + BLADE_GAP_MARGIN
+"""Distance the left blade slides the loose books in the dense row, so it holds them back at the slot edge."""
+HOLD_DROP = 0.08
+"""Height of the right tool centre over the left one while the left blade holds the gap open."""
+HOLD_RAISE = 0.11
+"""Height above its resting place at which the book enters the held gap, clear of the left jaw, before it is lowered."""
+HOLD_BACK_OFF = 0.003
+"""Distance the holding blade moves back off the loose books before withdrawing; the shelved book is 6 mm away."""
 SPATULA_TUCK = (0.19, -0.26, 0.25)
 """Right tool centre while carrying a book held farther out on the blades."""
 AISLE_X = 0.30
@@ -262,6 +282,29 @@ class Planner:
         self.approach[side] = (1.0, 0.0, 0.0)
 
 
+def pick_trolley_book(p, spatula):
+    """Take the trolley book with the right gripper and tuck it close to the body.
+
+    Args:
+        p: Planner beside the trolley.
+        spatula: Slide the spatula blades in on both sides of the book, instead of gripping it directly.
+
+    Returns:
+        Distance of the book centre ahead of the tool centre.
+    """
+    depth = SPATULA_GRIP_DEPTH if spatula else GRIP_DEPTH
+    p.move("start", 1.5, fingers={"left": OPEN, "right": OPEN})
+    p.move("pick/drive_to_trolley", 4.5, base=p.base_for(TROLLEY_BOOK, "right", depth), settle=0.3)
+    p.move("pick/set_height", 2.0, lift=p.lift_for(TROLLEY_BOOK[2] + GRIP_ABOVE_CENTRE))
+    p.ready("pick/ready_arm", 2.5, "right", fingers={"right": BLADE_OPEN} if spatula else None)
+    p.cart_move("pick/reach", 2.5, "right", p.work["right"], settle=0.5)
+    p.move("pick/grip", 1.5, fingers={"right": SQUEEZE}, settle=0.5)
+    p.move("pick/lift_book", 2.0, lift=p.lift_for(CARRY_TCP_Z))
+    p.cart_move("pick/retract", 2.0, "right", p.reach_tcp("right"))
+    p.cart_move("pick/tuck_book", 2.0, "right", SPATULA_TUCK if spatula else TUCK)
+    return depth
+
+
 def plan_shelve(p, spatula=False):
     """Take the trolley book, widen the shelf gap with the left arm, and shelve the book with the right arm.
 
@@ -271,18 +314,7 @@ def plan_shelve(p, spatula=False):
             gripping the book directly and pushing with the closed left jaw.
     """
     work = p.work
-    depth = SPATULA_GRIP_DEPTH if spatula else GRIP_DEPTH
-    blades = {"right": BLADE_OPEN} if spatula else None
-    p.move("start", 1.5, fingers={"left": OPEN, "right": OPEN})
-    # Right arm takes the book from the trolley and tucks it in.
-    p.move("pick/drive_to_trolley", 4.5, base=p.base_for(TROLLEY_BOOK, "right", depth), settle=0.3)
-    p.move("pick/set_height", 2.0, lift=p.lift_for(TROLLEY_BOOK[2] + GRIP_ABOVE_CENTRE))
-    p.ready("pick/ready_arm", 2.5, "right", fingers=blades)
-    p.cart_move("pick/reach", 2.5, "right", work["right"], settle=0.5)
-    p.move("pick/grip", 1.5, fingers={"right": SQUEEZE}, settle=0.5)
-    p.move("pick/lift_book", 2.0, lift=p.lift_for(CARRY_TCP_Z))
-    p.cart_move("pick/retract", 2.0, "right", p.reach_tcp("right"))
-    p.cart_move("pick/tuck_book", 2.0, "right", SPATULA_TUCK if spatula else TUCK)
+    depth = pick_trolley_book(p, spatula)
     p.move("pick/lower_lift", 2.0, lift=p.lift_for(LEVELS[2] + PUSH_TCP[1]))
     if spatula:
         # The left blade enters just short of the first loose book, so it pushes that book the full distance.
@@ -306,8 +338,46 @@ def plan_shelve(p, spatula=False):
     p.move("shelve/set_height", 2.0, lift=p.lift_for(SHELVE_SLOT[2] + GRIP_ABOVE_CENTRE + 0.008))
     p.cart_move("shelve/insert_book", 4.5, "right", work["right"], settle=0.5)
     # Blades open only to their sliding width, so they do not shove the books beside the slot.
-    p.move("shelve/release", 1.5, fingers=blades or {"right": OPEN}, settle=0.5)
+    p.move("shelve/release", 1.5, fingers={"right": BLADE_OPEN} if spatula else {"right": OPEN}, settle=0.5)
     p.cart_move("shelve/withdraw", 2.5, "right", p.reach_tcp("right"))
+    p.stow("shelve/stow_arm", "right")
+    p.move("leave", 3.0, base=(p.base[0] - 0.30, p.base[1]))
+    p.move("done", 2.0)
+
+
+def plan_shelve_hold(p):
+    """Take the trolley book on the right blades, hold the dense row's gap open with the left blade, and lower the
+    book into the held gap.
+
+    Args:
+        p: Planner beside the trolley.
+    """
+    pick_trolley_book(p, spatula=True)
+    # The left blade sits on the -Y finger, so its jaw stays beside the loose books and clear of the right jaw.
+    blade_y = GAP_LOW + DENSE_GAP_WIDTH - SPATULA_BLADE[1] / 2 - BLADE_GAP_MARGIN
+    spread = blade_y + DENSE_PUSH + HELPER_BLADE_Y - DENSE_SLOT[1]
+    p.set_work("right", (WORK_REACH[0], -spread / 2, WORK_REACH[2]))
+    p.set_work("left", (WORK_REACH[0], spread / 2 - DENSE_PUSH, WORK_REACH[2] - HOLD_DROP))
+    # Book bottom 8 mm above the board once lowered; the base then stays put until both arms are out.
+    base = p.base_for(DENSE_SLOT, "right", SPATULA_GRIP_DEPTH)
+    p.move("pick/lower_lift", 2.0, lift=p.lift_for(DENSE_SLOT[2] + GRIP_ABOVE_CENTRE + 0.008))
+    p.move("gap/drive_to_shelf", 3.5, base=(AISLE_X, base[1]))
+    p.move("gap/approach_shelf", 2.5, base=base, settle=0.3)
+    p.ready("gap/ready_arm", 2.5, "left", fingers={"left": SQUEEZE})
+    p.cart_move("gap/insert_blade", 3.0, "left", p.work["left"], settle=0.5)
+    lx, ly, lz = p.work["left"]
+    p.cart_move("gap/push_books", 3.5, "left", (lx, ly + DENSE_PUSH, lz), settle=0.5)
+    # The left blade stays, holding the loose books back, while the right blades bring the book in above the gap.
+    rx, ry, rz = p.work["right"]
+    p.cart_move("shelve/untuck_book", 3.0, "right", (rx - REACH, ry, rz + HOLD_RAISE))
+    p.cart_move("shelve/reach_over_gap", 3.5, "right", (rx, ry, rz + HOLD_RAISE), settle=0.3)
+    p.cart_move("shelve/lower_book", 3.0, "right", p.work["right"], settle=0.5)
+    p.move("shelve/release", 1.5, fingers={"right": BLADE_OPEN}, settle=0.5)
+    p.cart_move("shelve/withdraw", 2.5, "right", p.reach_tcp("right"))
+    back = DENSE_PUSH - HOLD_BACK_OFF
+    p.cart_move("gap/release_books", 1.0, "left", (lx, ly + back, lz), settle=0.3)
+    p.cart_move("gap/withdraw", 2.5, "left", p.reach_tcp("left", back))
+    p.stow("gap/stow_arm", "left", fingers={"left": OPEN})
     p.stow("shelve/stow_arm", "right")
     p.move("leave", 3.0, base=(p.base[0] - 0.30, p.base[1]))
     p.move("done", 2.0)
@@ -431,6 +501,17 @@ TASKS = {
         "start": (0.0, -0.25),
         "spatula": True,
     },
+    "shelve_spatula_hold": {
+        "title": (
+            "two-arm spatula shelving into a tight gap: the left blade pushes the loose books back and holds them"
+            " while the right blades lower the book into the gap"
+        ),
+        "video": "manmaru-yor-spatula-hold-gap-shelving",
+        "book": "trolley_book",
+        "start": (0.0, -0.25),
+        "spatula": True,
+        "dense": True,
+    },
     "fetch_far": {
         "title": (
             "fetch: pull a protruding book from the top shelf of the far bookcase C and stand it in the checkout box"
@@ -459,8 +540,15 @@ TASKS = {
         "spatula": True,
     },
 }
-"""Task name: report title, video name, the book it moves, the start base position and whether the grippers
-carry spatula blades."""
+"""Task name: report title, video name, the book it moves, the start base position, whether the grippers carry
+spatula blades and whether the shelving row is the dense variant."""
+
+
+def task_books(task):
+    """Return the names of the dynamic books in the scene of a task."""
+    if TASKS[task].get("dense", False):
+        return ("trolley_book", *DENSE_NEIGHBOURS, "far_book", "low_book", "flush_book", *FLUSH_NEIGHBOURS)
+    return BOOKS
 
 
 def plan(ik, task):
@@ -474,7 +562,9 @@ def plan(ik, task):
         Segments and the initial joint targets by name.
     """
     p = Planner(ik, TASKS[task]["start"], 0.10)
-    if task.startswith("shelve"):
+    if task == "shelve_spatula_hold":
+        plan_shelve_hold(p)
+    elif task.startswith("shelve"):
         plan_shelve(p, TASKS[task].get("spatula", False))
     elif task == "fetch_far":
         plan_fetch(p, FAR_BOOK, 0.0, WORK_REACH[0])
@@ -499,8 +589,13 @@ def task_checks(task, final, upright, lifted, book_track):
         Mapping of check name to bool.
     """
     book = TASKS[task]["book"]
-    pushed = {"shelve": NEIGHBOURS, "shelve_spatula": NEIGHBOURS, "fetch_spatula": FLUSH_NEIGHBOURS}.get(task, ())
-    others = [name for name in BOOKS if name != book and name not in pushed]
+    pushed = {
+        "shelve": NEIGHBOURS,
+        "shelve_spatula": NEIGHBOURS,
+        "shelve_spatula_hold": DENSE_NEIGHBOURS,
+        "fetch_spatula": FLUSH_NEIGHBOURS,
+    }.get(task, ())
+    others = [name for name in task_books(task) if name != book and name not in pushed]
     checks = {
         "book_upright": bool(upright[book] > np.cos(np.radians(10))),
         "book_lifted_over_10cm": bool(lifted[book] > 0.10),
@@ -520,10 +615,9 @@ def task_checks(task, final, upright, lifted, book_track):
         )
     if task.startswith("shelve"):
         shelved = final[book]
+        slot = DENSE_SLOT if TASKS[task].get("dense", False) else SHELVE_SLOT
         checks["book_in_widened_gap"] = bool(
-            abs(shelved[0] - SHELVE_SLOT[0]) < 0.03
-            and abs(shelved[1] - SHELVE_SLOT[1]) < 0.015
-            and abs(shelved[2] - SHELVE_SLOT[2]) < 0.01
+            abs(shelved[0] - slot[0]) < 0.03 and abs(shelved[1] - slot[1]) < 0.015 and abs(shelved[2] - slot[2]) < 0.01
         )
     else:
         x, y, z = final[book][:3]
@@ -601,7 +695,8 @@ def run(args, app):
     animator = SwerveAnimator(ik)
     dt = 1 / 240
     sim = sim_utils.SimulationContext(sim_utils.SimulationCfg(dt=dt, device="cpu", use_fabric=False))
-    books, metadata = create_manmaru_library(sim)
+    books, metadata = create_manmaru_library(sim, dense=TASKS[args.task].get("dense", False))
+    book_names = task_books(args.task)
     z0 = FLOOR_Z + HOVER
     cfg = make_manmaru_yor_cfg(position=(*segments[0].base, z0))
     cfg.spawn.articulation_props.fix_root_link = False
@@ -615,7 +710,9 @@ def run(args, app):
     spatula = TASKS[args.task].get("spatula", False)
     if spatula:
         add_spatula_blades(sim_utils, sim.stage, cfg.prim_path, "right")
-        add_spatula_blades(sim_utils, sim.stage, cfg.prim_path, "left", fingers=("left",))
+        # The holding blade sits on the -Y finger, so the left jaw stays clear of the right one.
+        helper = "right" if args.task == "shelve_spatula_hold" else "left"
+        add_spatula_blades(sim_utils, sim.stage, cfg.prim_path, "left", fingers=(helper,))
     pad = sim_utils.RigidBodyMaterialCfg(static_friction=PAD_FRICTION, dynamic_friction=PAD_FRICTION)
     pad.func("/World/Materials/GripperPad", pad)
     from pxr import Usd, UsdPhysics, UsdShade
@@ -659,7 +756,7 @@ def run(args, app):
         "phases": {},
     }
     step, max_base_error = 0, 0.0
-    book_track = {name: [] for name in BOOKS}
+    book_track = {name: [] for name in book_names}
     targets = q.clone()
     fingers = {side: OPEN for side in ARM_JOINTS}
 
@@ -715,7 +812,7 @@ def run(args, app):
                     step += 1
                     capture.record(step, segment.phase)
                     if step % 24 == 0:
-                        for name in BOOKS:
+                        for name in book_names:
                             book_track[name].append([step * dt, *book_position(name)[:3].tolist()])
                 arm_tracking = {
                     side: float(
@@ -737,11 +834,11 @@ def run(args, app):
                     "base_goal": list(segment.base),
                     "lift": segment.lift,
                     "base": robot.data.root_link_pose_w.torch[0, :3].tolist(),
-                    "books": {name: book_position(name).tolist() for name in BOOKS},
+                    "books": {name: book_position(name).tolist() for name in book_names},
                     "arm_tracking_rad": arm_tracking,
                     "finger_q": finger_q,
                 }
-                summary = " ".join(f"{name}={np.round(book_position(name)[:3], 3).tolist()}" for name in BOOKS)
+                summary = " ".join(f"{name}={np.round(book_position(name)[:3], 3).tolist()}" for name in book_names)
                 print(
                     f"[manmaru] {segment.phase}: t={step * dt:.1f}s {summary} "
                     f"arm_err={ {k: round(v, 3) for k, v in arm_tracking.items()} } fingers={finger_q}",
@@ -750,7 +847,7 @@ def run(args, app):
                 if segment.phase == args.stop_after:
                     break
         assert args.stop_after is None, f"Stopped after {args.stop_after} for debugging."
-        final = {name: book_position(name) for name in BOOKS}
+        final = {name: book_position(name) for name in book_names}
         upright = {name: float(Rotation.from_quat(pose[3:7]).apply([0, 0, 1])[2]) for name, pose in final.items()}
         lifted = {name: float(np.array(track)[:, 3].max() - track[0][3]) for name, track in book_track.items()}
         checks = task_checks(args.task, final, upright, lifted, book_track)

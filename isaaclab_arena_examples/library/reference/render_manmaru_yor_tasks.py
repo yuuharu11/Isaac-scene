@@ -16,6 +16,7 @@ from pathlib import Path
 from isaaclab_arena_examples.library.common.render_video import LibraryRenderer
 from isaaclab_arena_examples.library.reference.manmaru_yor_library_scene import (
     CHECKOUT_BOOK,
+    DENSE_SLOT,
     FAR_BOOK,
     FLUSH_BOOK,
     GAP_LOW,
@@ -105,6 +106,35 @@ SHOTS = {
             "shelve/insert_book": "slot",
             "shelve/release": "slot",
             "shelve/withdraw": "slot",
+        },
+    },
+    "shelve_spatula_hold": {
+        "stages": {
+            "pick": "1/3  Take the book from the trolley between the right blades",
+            "gap": "2/3  Push the loose books back with the left blade and hold them",
+            "shelve": "3/3  Lower the book into the held gap, then let go",
+        },
+        "close_ups": {
+            "trolley": ((0.40, TROLLEY_BOOK[1] - 0.95, 1.50), (0.72, TROLLEY_BOOK[1] + 0.05, 0.95)),
+            "gap": ((0.95, DENSE_SLOT[1] + 0.42, 1.42), (1.33, DENSE_SLOT[1] + 0.02, 0.93)),
+            "slot": ((0.95, DENSE_SLOT[1] - 0.40, 1.42), (1.33, DENSE_SLOT[1], 0.93)),
+        },
+        "phases": {
+            "pick/ready_arm": "trolley",
+            "pick/reach": "trolley",
+            "pick/grip": "trolley",
+            "pick/lift_book": "trolley",
+            "pick/retract": "trolley",
+            "gap/ready_arm": "gap",
+            "gap/insert_blade": "gap",
+            "gap/push_books": "gap",
+            "shelve/untuck_book": "slot",
+            "shelve/reach_over_gap": "slot",
+            "shelve/lower_book": "slot",
+            "shelve/release": "slot",
+            "shelve/withdraw": "slot",
+            "gap/release_books": "gap",
+            "gap/withdraw": "gap",
         },
     },
     "fetch_far": {

@@ -13,6 +13,9 @@ of bookcase C at the far end of the room and one on the bottom shelf of bookcase
 flush on the top shelf of bookcase B, for the spatula grippers: 1 cm of room on one side, and on the other only
 5 mm before two loose books. Books on the rows
 holding a task book are fixed colliders and everything else is decoration.
+
+The dense variant packs the shelving row tighter: a 12 mm gap, five loose books and little free shelf beyond
+them, so the gap must be held open while the book goes in.
 """
 
 import numpy as np
@@ -50,6 +53,25 @@ LOOSE_ROOM = 0.075
 """Free shelf beyond the loose books, so they can slide."""
 SHELVE_SLOT = (1.35, GAP_LOW + (GAP_WIDTH + PUSH) / 2, LEVELS[2] + BOOK_SIZE[2] / 2)
 """Centre of the widened gap in bookcase A where the book belongs."""
+DENSE_GAP_WIDTH = 0.012
+"""Initial gap in the dense variant: room for one spatula blade, not for a book."""
+DENSE_NEIGHBOUR_HEIGHTS = (0.23, 0.21, 0.24, 0.22, 0.20)
+"""Heights of the loose books in the dense variant, from the gap outwards."""
+DENSE_ROOM = 0.045
+"""Free shelf beyond the loose books in the dense variant."""
+DENSE_SLOT_WIDTH = 0.047
+"""Free width between the fixed books and the helper blade that holds the loose books back in the dense variant."""
+DENSE_SLOT = (1.35, GAP_LOW + DENSE_SLOT_WIDTH / 2, LEVELS[2] + BOOK_SIZE[2] / 2)
+"""Centre of the held-open gap in the dense variant where the book belongs."""
+
+
+def shelf_gap(dense=False):
+    """Return the shelving gap layout: initial width, loose book heights, free shelf beyond them and the slot."""
+    if dense:
+        return DENSE_GAP_WIDTH, DENSE_NEIGHBOUR_HEIGHTS, DENSE_ROOM, DENSE_SLOT
+    return GAP_WIDTH, NEIGHBOUR_HEIGHTS, LOOSE_ROOM, SHELVE_SLOT
+
+
 TROLLEY = (0.95, -0.89, 0.75)
 """Book trolley centre (X, Y) and top shelf surface height, next to bookcase A."""
 TROLLEY_BOOK = (TROLLEY[0] - 0.17 + BOOK_SIZE[0] / 2, TROLLEY[1], TROLLEY[2] + BOOK_SIZE[2] / 2)
@@ -239,10 +261,15 @@ class _LibraryBuilder:
         self.box("RearSkirting", (0.02, 7.6, 0.10), (2.05, -0.3, FLOOR_Z + 0.05), DARK_WOOD)
         self.box("SideSkirting", (3.6, 0.02, 0.10), (0.30, 3.25, FLOOR_Z + 0.05), DARK_WOOD)
 
-    def build_working_cases(self):
-        """Spawn the low working bookcases with category signs, and return the shelved book count."""
+    def build_working_cases(self, dense=False):
+        """Spawn the low working bookcases with category signs, and return the shelved book count.
+
+        Args:
+            dense: Use the dense shelving row.
+        """
         shelved = 0
-        loose_end = GAP_LOW + GAP_WIDTH + len(NEIGHBOUR_HEIGHTS) * (NEIGHBOUR_SIZE[1] + 0.001) + LOOSE_ROOM
+        gap_width, heights, room, slot = shelf_gap(dense)
+        loose_end = GAP_LOW + gap_width + len(heights) * (NEIGHBOUR_SIZE[1] + 0.001) + room
 
         def around(book, clearance=REQUEST_CLEARANCE):
             half = BOOK_SIZE[1] / 2 + clearance
@@ -279,7 +306,7 @@ class _LibraryBuilder:
         self.box(
             "ShelveSlotMarker",
             (0.004, 0.08, 0.006),
-            (CASE_FRONT_X - 0.002, SHELVE_SLOT[1], LEVELS[2] - 0.02),
+            (CASE_FRONT_X - 0.002, slot[1], LEVELS[2] - 0.02),
             (0.95, 0.80, 0.20),
         )
         return shelved
@@ -463,11 +490,12 @@ class _LibraryBuilder:
         )
 
 
-def create_manmaru_library(sim):
+def create_manmaru_library(sim, dense=False):
     """Spawn the room and return the dynamic task books and scene metadata.
 
     Args:
         sim: Simulation context before reset.
+        dense: Use the dense shelving row, with five loose books ("neighbour0".."neighbour4").
 
     Returns:
         Mapping of "trolley_book", "neighbour0".."neighbour2", "far_book", "low_book", "flush_book" and
@@ -479,7 +507,7 @@ def create_manmaru_library(sim):
     friction = sim_utils.RigidBodyMaterialCfg(static_friction=0.5, dynamic_friction=0.4, restitution=0.0)
     build = _LibraryBuilder(sim_utils, friction, np.random.default_rng(7))
     build.build_shell()
-    shelved = build.build_working_cases()
+    shelved = build.build_working_cases(dense)
     build.build_windows_and_clock()
     build.build_counter()
     build.build_trolleys()
@@ -494,8 +522,9 @@ def create_manmaru_library(sim):
         ("flush_book", FLUSH_BOOK, (0.82, 0.50, 0.12)),
     ):
         build.dynamic_book(books, RigidObject, RigidObjectCfg, name, BOOK_SIZE, xyz, color, 0.18)
-    y = GAP_LOW + GAP_WIDTH
-    for i, height in enumerate(NEIGHBOUR_HEIGHTS):
+    gap_width, heights, _, slot = shelf_gap(dense)
+    y = GAP_LOW + gap_width
+    for i, height in enumerate(heights):
         size = (NEIGHBOUR_SIZE[0], NEIGHBOUR_SIZE[1], height)
         build.dynamic_book(
             books,
@@ -524,13 +553,13 @@ def create_manmaru_library(sim):
         "case_top_m": CASE_TOP,
         "working_level_m": LEVELS[2],
         "trolley_book": TROLLEY_BOOK,
-        "shelve_slot": SHELVE_SLOT,
+        "shelve_slot": slot,
         "far_book": FAR_BOOK,
         "low_book": LOW_BOOK,
         "flush_book": FLUSH_BOOK,
         "checkout_book": CHECKOUT_BOOK,
-        "gap_initial_m": GAP_WIDTH,
-        "gap_after_push_m": GAP_WIDTH + PUSH,
+        "gap_initial_m": gap_width,
+        "gap_after_push_m": DENSE_SLOT_WIDTH if dense else GAP_WIDTH + PUSH,
         "shelved_static_books": shelved,
         "static_prims": build.static_prims,
         "floor_z": FLOOR_Z,
