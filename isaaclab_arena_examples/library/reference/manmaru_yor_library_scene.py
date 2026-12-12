@@ -43,6 +43,10 @@ SLOT_HALF_GAP = 0.052
 """Half of the free width around a book standing on the trolley."""
 PACKED_SLOT_HALF_GAP = 0.0265
 """Half of the free width around the trolley book in the BookFinger layout: 9 mm on each side."""
+TROLLEY_LOOSE_HEIGHTS = (0.22, 0.24, 0.21, 0.23, 0.20)
+"""Heights of the loose trolley books on the +Y side of the trolley book in the dense variant, outwards."""
+TROLLEY_LOOSE_ROOM = 0.03
+"""Free trolley shelf beyond the loose trolley books, so they can slide."""
 GAP_LOW = 0.030
 """Y of the fixed book face on the low side of the shelf gap in bookcase A."""
 GAP_WIDTH = 0.040
@@ -408,19 +412,18 @@ class _LibraryBuilder:
                 )
         self.box(f"{prefix}Handle", (0.025, length, 0.025), (tx + 0.17, ty, levels[-1] + 0.10), (0.45, 0.47, 0.50))
 
-    def build_trolleys(self, slot_half_gap=SLOT_HALF_GAP):
+    def build_trolleys(self, slot_half_gap=SLOT_HALF_GAP, loose=False):
         """Spawn the task trolley beside bookcase A and a spare one by the counter.
 
         Args:
             slot_half_gap: Half of the free width around the trolley book.
+            loose: Leave room for the loose trolley books beside the trolley book.
         """
+        high = TROLLEY_BOOK[1] + slot_half_gap
+        if loose:
+            high += len(TROLLEY_LOOSE_HEIGHTS) * (NEIGHBOUR_SIZE[1] + 0.001) + TROLLEY_LOOSE_ROOM
         self.book_trolley(
-            "Trolley",
-            TROLLEY[0],
-            TROLLEY[1],
-            0.48,
-            (0.32, TROLLEY[2]),
-            ((TROLLEY_BOOK[1] - slot_half_gap, TROLLEY_BOOK[1] + slot_half_gap),),
+            "Trolley", TROLLEY[0], TROLLEY[1], 0.48, (0.32, TROLLEY[2]), ((TROLLEY_BOOK[1] - slot_half_gap, high),)
         )
         self.book_trolley("SpareTrolley", 0.20, -3.05, 0.80, (0.20, 0.55))
 
@@ -511,7 +514,8 @@ def create_manmaru_library(sim, dense=False, bookfinger=False):
 
     Args:
         sim: Simulation context before reset.
-        dense: Use the dense shelving row, with nine loose books ("neighbour0".."neighbour8").
+        dense: Use the dense shelving row, with nine loose books ("neighbour0".."neighbour8"), and loose trolley
+            books ("trolley_neighbour0".."trolley_neighbour4") beside the trolley book.
         bookfinger: Use the BookFinger layout: a packed trolley shelf and a 7 mm gap beside the flush book.
 
     Returns:
@@ -528,7 +532,7 @@ def create_manmaru_library(sim, dense=False, bookfinger=False):
     shelved = build.build_working_cases(dense, flush_gap)
     build.build_windows_and_clock()
     build.build_counter()
-    build.build_trolleys(PACKED_SLOT_HALF_GAP if bookfinger else SLOT_HALF_GAP)
+    build.build_trolleys(PACKED_SLOT_HALF_GAP if bookfinger else SLOT_HALF_GAP, loose=dense)
     build.build_reading_corner()
     books = {}
     build.dynamic_book(
@@ -552,6 +556,20 @@ def create_manmaru_library(sim, dense=False, bookfinger=False):
             size,
             (SPINE_X + size[0] / 2, y + size[1] / 2, LEVELS[2] + height / 2),
             BOOK_PALETTE[(2 * i + 1) % len(BOOK_PALETTE)],
+            0.15,
+        )
+        y += size[1] + 0.001
+    y = TROLLEY_BOOK[1] + PACKED_SLOT_HALF_GAP
+    for i, height in enumerate(TROLLEY_LOOSE_HEIGHTS if dense else ()):
+        size = (NEIGHBOUR_SIZE[0], NEIGHBOUR_SIZE[1], height)
+        build.dynamic_book(
+            books,
+            RigidObject,
+            RigidObjectCfg,
+            f"trolley_neighbour{i}",
+            size,
+            (TROLLEY_BOOK[0], y + size[1] / 2, TROLLEY[2] + height / 2),
+            BOOK_PALETTE[(2 * i + 3) % len(BOOK_PALETTE)],
             0.15,
         )
         y += size[1] + 0.001
