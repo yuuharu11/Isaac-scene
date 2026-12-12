@@ -99,12 +99,20 @@ SHOTS = {
     },
     "fetch_spatula": {
         "stages": {
-            "fetch": "1/3  Slide the spatula blades beside the book and draw it out",
-            "carry": "2/3  Carry it to the counter",
-            "checkout": "3/3  Stand it in the checkout box",
+            "gap": "1/4  Widen the narrow gap with the left blade",
+            "fetch": "2/4  Slide the right blades beside the book and draw it out",
+            "carry": "3/4  Carry it to the counter",
+            "checkout": "4/4  Stand it in the checkout box",
         },
         "close_ups": {"shelf": fetch_shot(FLUSH_BOOK), "box": BOX_SHOT},
-        "phases": FETCH_PHASES,
+        "phases": {
+            "gap/ready_arm": "shelf",
+            "gap/insert_blade": "shelf",
+            "gap/push_books": "shelf",
+            "gap/release_books": "shelf",
+            "gap/withdraw": "shelf",
+            **FETCH_PHASES,
+        },
     },
 }
 """Per task: stage titles, eye and target of the fixed close-ups, and the phases each close-up shows.

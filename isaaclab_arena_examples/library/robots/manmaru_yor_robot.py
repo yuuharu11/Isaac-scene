@@ -287,8 +287,8 @@ def usd_path():
     return Path(os.environ.get("MANMARU_YOR_USD", default))
 
 
-def add_spatula_blades(sim_utils, stage, robot_path, side="right"):
-    """Attach a thin spatula blade to each finger of one gripper; call after spawning and before reset.
+def add_spatula_blades(sim_utils, stage, robot_path, side="right", fingers=("left", "right")):
+    """Attach thin spatula blades to fingers of one gripper; call after spawning and before reset.
 
     The blades are extra colliders of the finger bodies, so they move with the fingers and inherit the
     finger physics material. Thin blades slide into the narrow gaps beside a shelved book and grip it there.
@@ -298,9 +298,10 @@ def add_spatula_blades(sim_utils, stage, robot_path, side="right"):
         stage: USD stage holding the spawned robot.
         robot_path: Prim path of the spawned robot.
         side: "right" or "left" gripper.
+        fingers: Fingers that get a blade: "left" (+Y of the jaw centre in the tool frame) and/or "right".
 
     Returns:
-        Prim paths of the two blades.
+        Prim paths of the blades.
     """
     from pxr import Usd, UsdPhysics
 
@@ -313,14 +314,15 @@ def add_spatula_blades(sim_utils, stage, robot_path, side="right"):
     paths = []
     for prim in Usd.PrimRange(stage.GetPrimAtPath(robot_path)):
         name = prim.GetName()
-        if not name.startswith(f"{side}_finger_") or not prim.HasAPI(UsdPhysics.RigidBodyAPI):
+        finger = name.removeprefix(f"{side}_finger_").removesuffix("_link")
+        if not name.startswith(f"{side}_finger_") or finger not in fingers or not prim.HasAPI(UsdPhysics.RigidBodyAPI):
             continue
         # Finger frame: x is the approach axis (tip at 0), y the stroke axis; the right finger mirrors y.
-        sign = 1.0 if name.endswith("_finger_left_link") else -1.0
+        sign = 1.0 if finger == "left" else -1.0
         path = f"{prim.GetPath()}/SpatulaBlade"
         cfg.func(path, cfg, translation=(SPATULA_AHEAD - length / 2, sign * (FINGER_PAD_INNER + thickness / 2), 0.0))
         paths.append(path)
-    assert len(paths) == 2, f"Expected two {side} finger bodies, found {paths}"
+    assert len(paths) == len(fingers), f"Expected {side} finger bodies {fingers}, found {paths}"
     return paths
 
 

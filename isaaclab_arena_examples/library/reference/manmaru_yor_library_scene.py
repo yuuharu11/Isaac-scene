@@ -10,7 +10,8 @@ reBot arms reach with the tool level. A book trolley beside it holds the book to
 working case leaves a gap narrower than that book; the books just right of the gap are dynamic so an arm can
 push them aside. Two requested books stick out of their rows, as patrons often leave them: one on the top shelf
 of bookcase C at the far end of the room and one on the bottom shelf of bookcase B. A third requested book stands
-flush on the top shelf of bookcase B with a little room on each side, for the spatula gripper. Books on the rows
+flush on the top shelf of bookcase B, for the spatula grippers: 1 cm of room on one side, and on the other only
+5 mm before two loose books. Books on the rows
 holding a task book are fixed colliders and everything else is decoration.
 """
 
@@ -64,7 +65,25 @@ REQUEST_CLEARANCE = 0.003
 FLUSH_BOOK = (SPINE_X + BOOK_SIZE[0] / 2, WORK_CASES["B"] + 0.20, LEVELS[2] + BOOK_SIZE[2] / 2)
 """Requested book on the top shelf of bookcase B, flush with its row, for the spatula gripper."""
 FLUSH_CLEARANCE = 0.010
-"""Free space on each side of the flush book, where the spatula blades slide in."""
+"""Free space on the low (-Y) side of the flush book, where a spatula blade slides in."""
+FLUSH_GAP = 0.005
+"""Gap on the high side of the flush book: room for one helper blade, too narrow for the blade pair."""
+FLUSH_NEIGHBOUR_HEIGHTS = (0.21, 0.23)
+"""Heights of the loose books on the high side of the flush book, from the book outwards."""
+FLUSH_ROOM = 0.05
+"""Free shelf beyond the loose books next to the flush book, so they can slide."""
+
+
+def flush_neighbour_centres():
+    """Return the centres of the loose books beside the flush book, from the book outwards."""
+    y = FLUSH_BOOK[1] + BOOK_SIZE[1] / 2 + FLUSH_GAP
+    centres = []
+    for height in FLUSH_NEIGHBOUR_HEIGHTS:
+        centres.append((SPINE_X + NEIGHBOUR_SIZE[0] / 2, y + NEIGHBOUR_SIZE[1] / 2, LEVELS[2] + height / 2))
+        y += NEIGHBOUR_SIZE[1] + 0.001
+    return centres
+
+
 COUNTER_TOP = 0.86
 RETURN_BOX = (0.85, -2.10)
 CHECKOUT_BOX = (0.85, -1.55)
@@ -229,9 +248,10 @@ class _LibraryBuilder:
             half = BOOK_SIZE[1] / 2 + clearance
             return ((book[1] - half, book[1] + half),)
 
+        flush_end = flush_neighbour_centres()[-1][1] + NEIGHBOUR_SIZE[1] / 2 + FLUSH_ROOM
         keep = {
             "A": {2: ((GAP_LOW - 0.066, loose_end),)},
-            "B": {0: around(LOW_BOOK), 2: around(FLUSH_BOOK, FLUSH_CLEARANCE)},
+            "B": {0: around(LOW_BOOK), 2: ((FLUSH_BOOK[1] - BOOK_SIZE[1] / 2 - FLUSH_CLEARANCE, flush_end),)},
             "C": {2: around(FAR_BOOK)},
         }
         sign_colors = {"A": (0.20, 0.42, 0.62), "B": (0.62, 0.32, 0.18), "C": (0.28, 0.50, 0.30)}
@@ -450,8 +470,8 @@ def create_manmaru_library(sim):
         sim: Simulation context before reset.
 
     Returns:
-        Mapping of "trolley_book", "neighbour0".."neighbour2", "far_book", "low_book" and "flush_book" to rigid
-        objects, and scene metadata.
+        Mapping of "trolley_book", "neighbour0".."neighbour2", "far_book", "low_book", "flush_book" and
+        "flush_neighbour0".."flush_neighbour1" to rigid objects, and scene metadata.
     """
     import isaaclab.sim as sim_utils
     from isaaclab.assets import RigidObject, RigidObjectCfg
@@ -488,6 +508,17 @@ def create_manmaru_library(sim):
             0.15,
         )
         y += size[1] + 0.001
+    for i, (xyz, height) in enumerate(zip(flush_neighbour_centres(), FLUSH_NEIGHBOUR_HEIGHTS)):
+        build.dynamic_book(
+            books,
+            RigidObject,
+            RigidObjectCfg,
+            f"flush_neighbour{i}",
+            (NEIGHBOUR_SIZE[0], NEIGHBOUR_SIZE[1], height),
+            xyz,
+            BOOK_PALETTE[(2 * i + 4) % len(BOOK_PALETTE)],
+            0.15,
+        )
     return books, {
         "room": "Manmaru library: low bookcases, book trolley, circulation counter, reading corner",
         "case_top_m": CASE_TOP,
