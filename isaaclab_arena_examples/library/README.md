@@ -9,7 +9,7 @@
 | [probes/](probes) | 棚前の1枚／2枚コテ接触の部品検証 | `probes.s1_spatula_return`・`probes.dual_spatula_probe` |
 | [robots/](robots) | Galbot G1系・S1の設定、SVHハンド、S1のIK | （共通部品） |
 | [common/](common) | 姿勢記録と動画描画の共通処理 | （共通部品） |
-| [reference/](reference) | Galbot導入確認と旧五指SVH版の参考 | `reference.s1_library_task` |
+| [reference/](reference) | Galbot導入確認・旧五指SVH版・Manmaru YOR BookFinger版の参考 | `reference.s1_library_task`・`reference.manmaru_yor_library_tasks` |
 | [nhc12/](nhc12) | 旧Yaskawa NHC12版（参照用） | `nhc12.run_library` |
 
 モジュールは `isaaclab_arena_examples.library.<フォルダ>.<ファイル>` です。
@@ -23,12 +23,12 @@ VLA向けの同期デモ収集は[収集計画](../../docs/library/vla_demo_coll
 [操作が異なる追加デモ](/work/outputs/library-vla-variations/README.md)を参照してください。
 
 π0.5の追加学習は[学習仕様・再実行手順](../../docs/library/pi05_training.md)を参照してください。
-把持・運搬から棚前でπ0.5へ切り替える試験は[ハンドオフ仕様](../../docs/library/pi05_hybrid_trial.md)と
-[実測結果・動画](/work/outputs/library-pi05-hybrid/README.md)を参照してください。
+把持・運搬から棚前でπ0.5へ切り替える試験は[ハンドオフ仕様](../../docs/library/pi05_hybrid_trial.md)を参照してください。
+実測結果・動画（`outputs/library-pi05-hybrid/`）と予備学習モデル（`outputs/library-pi05-smoke/`、約9 GB）は共有outputsから削除済みです。
 
 接近と運搬を古典制御に残し、把持／返却接触だけπ0.5へ渡す新しい分担は
-[接触スキル仕様](../../docs/library/contact_only_control.md)と
-[返却デモ・学習・切替試験](/work/outputs/library-pi05-contact/README.md)を参照してください。
+[接触スキル仕様](../../docs/library/contact_only_control.md)を参照してください。
+返却デモ・学習・切替試験（`outputs/library-pi05-contact/`、学習済みモデル約9 GB を含む）は共有outputsから削除済みです。
 
 ## 最新版v4：等間隔の密な棚・取り出す本だけ白タグ
 

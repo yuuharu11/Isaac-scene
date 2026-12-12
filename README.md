@@ -61,10 +61,7 @@ Isaac Lab-Arena（release/0.3.0）から出発し、Galbot S1 や Yaskawa NHC12 
 | `outputs/library-review/` | 図書館v2〜v4の改善記録、調査メモ、出力整理の記録 |
 | `outputs/library-vla-pilot/` | VLA用の予備デモ3件 |
 | `outputs/library-vla-variations/` | 操作の異なる追加デモ5件 |
-| `outputs/library-pi05-smoke/` | π0.5のLoRA予備学習（学習済みモデル約9 GB を含む） |
-| `outputs/library-pi05-hybrid/` | 棚前でπ0.5へ切り替える試験 |
-| `outputs/library-pi05-contact/` | 接触区間だけπ0.5に任せる試験（学習済みモデル約9 GB を含む） |
-| `outputs/assets/` | 描画用の素材 |
+| `outputs/manmaru_yor/` | Manmaru YOR版の図書館タスク（BookFinger）の動画6件と実行用資産。詳細は `outputs/manmaru_yor/assets/README.md` |
 
 ### 開発環境・設定（基本は触らない）
 
