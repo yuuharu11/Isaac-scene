@@ -23,8 +23,9 @@ book on a packed trolley shelf and takes it; the left paddle slides the loose bo
 carries the book into the widened gap and opens just enough to slide back out past it.
 
 shelve_spatula_hold: the BookFinger shelving round in the dense variant of the row, where the gap is only 12 mm
-and nine loose books leave little free shelf. At the trolley the left paddle first enters the 9 mm gap beside the
-trolley book and holds the loose trolley books aside while the right pair slides in and takes the book. The left paddle pushes the loose books back and stays there to
+and nine loose books leave little free shelf. At the trolley the closed left hand first enters the 9 mm gap beside
+the trolley book and opens there to spread the loose trolley books aside; the right pair slides in, takes the book
+and draws it straight out towards the aisle before lifting it. The left paddle pushes the loose books back and stays there to
 hold the gap open; both tool centres meet in front of the body, the left one lower. The right pair brings the
 book in 11 cm above its resting place, over the left jaw, lowers it into the held gap, and withdraws before the
 left paddle lets go.
@@ -156,7 +157,11 @@ HOLD_BACK_OFF = 0.003
 TROLLEY_PADDLE_OFFSET = 0.0055
 """Paddle centre from the trolley book face in the 9 mm trolley gap."""
 TROLLEY_PUSH = 0.025
-"""Distance the left paddle slides the loose trolley books away from the trolley book before the right pair enters."""
+"""Distance the opening left BookFingers spread the loose trolley books away from the trolley book."""
+TROLLEY_PULL = BOOK_SIZE[0] + 0.01
+"""Distance the right pair draws the trolley book straight out of the row before lifting it."""
+TROLLEY_PULL_RISE = 0.005
+"""Rise of the trolley book while it is drawn out, so it slides clear of the shelf."""
 SPATULA_TUCK = (0.23, -0.26, 0.25)
 """Right tool centre while carrying a book held on the BookFingers."""
 AISLE_X = 0.30
@@ -288,10 +293,10 @@ class Planner:
         q = self.solve_path(side, self.work[side], tcp, self.q_work[side], phase)[-1]
         self.joint_move(phase, duration, side, q, tcp, fingers=fingers)
 
-    def cart_move(self, phase, duration, side, goal, settle=0.0):
-        """Append a straight tool-centre path of one arm (relative to the plate)."""
+    def cart_move(self, phase, duration, side, goal, settle=0.0, fingers=None):
+        """Append a straight tool-centre path of one arm (relative to the plate), optionally moving the fingers."""
         path = self.solve_path(side, self.tcp[side], goal, self.q[side], phase)
-        self.segments.append(Segment(phase, duration, self.base, self.lift, {side: path}, {}, settle))
+        self.segments.append(Segment(phase, duration, self.base, self.lift, {side: path}, fingers or {}, settle))
         self.q[side], self.tcp[side] = path[-1], tuple(goal)
 
     def stow(self, phase, side, fingers=None):
@@ -384,17 +389,22 @@ def pick_trolley_book_held(p):
     p.ready("pick/ready_paddle", 2.5, "left", fingers={"left": BF_PADDLE})
     p.cart_move("pick/insert_paddle", 3.0, "left", p.work["left"], settle=0.5)
     lx, ly, lz = p.work["left"]
-    p.cart_move("pick/push_books", 3.0, "left", (lx, ly + TROLLEY_PUSH, lz), settle=0.5)
-    # The paddle holds the loose trolley books aside while the right pair slides in beside the book.
+    # The left hand opens in the gap while its wrist follows the outer finger, so the inner finger stays on the
+    # trolley book's face and only the outer finger spreads the loose books.
+    half = TROLLEY_PUSH / 2
+    p.cart_move("pick/open_gap", 3.0, "left", (lx, ly + half, lz), settle=0.5, fingers={"left": half})
+    # The open hand holds the loose trolley books aside while the right pair slides in above it, beside the book.
     p.ready("pick/ready_arm", 2.5, "right", fingers={"right": BF_SLIDE})
     p.cart_move("pick/reach", 2.5, "right", p.work["right"], settle=0.5)
     p.move("pick/grip", 1.5, fingers={"right": BF_SQUEEZE}, settle=0.5)
-    back = TROLLEY_PUSH - HOLD_BACK_OFF
-    p.cart_move("pick/release_books", 1.0, "left", (lx, ly + back, lz), settle=0.3)
-    p.cart_move("pick/withdraw_paddle", 2.0, "left", p.reach_tcp("left", back))
-    p.stow("pick/stow_paddle", "left", fingers={"left": OPEN})
+    eased = half - HOLD_BACK_OFF
+    p.cart_move("pick/release_books", 1.0, "left", (lx, ly + eased, lz), settle=0.3, fingers={"left": eased})
+    p.cart_move("pick/withdraw_hand", 2.0, "left", p.reach_tcp("left", eased))
+    # The book is drawn straight out towards the aisle, past the withdrawn left hand, before anything lifts it.
+    rx, ry, rz = p.work["right"]
+    p.cart_move("pick/pull_out", 3.0, "right", (rx - TROLLEY_PULL, ry, rz + TROLLEY_PULL_RISE), settle=0.3)
+    p.stow("pick/stow_hand", "left", fingers={"left": OPEN})
     p.move("pick/lift_book", 2.0, lift=p.lift_for(CARRY_TCP_Z))
-    p.cart_move("pick/retract", 2.0, "right", p.reach_tcp("right"))
     p.cart_move("pick/tuck_book", 2.0, "right", SPATULA_TUCK)
 
 

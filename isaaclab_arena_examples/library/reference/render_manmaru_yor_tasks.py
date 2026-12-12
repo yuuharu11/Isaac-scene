@@ -110,7 +110,7 @@ SHOTS = {
     },
     "shelve_spatula_hold": {
         "stages": {
-            "pick": "1/3  Hold the trolley books aside with the left BookFingers, take the book with the right pair",
+            "pick": "1/3  Open the left BookFingers in the trolley gap, draw the book out with the right pair",
             "gap": "2/3  Push the loose books back with the closed left BookFingers and hold them",
             "shelve": "3/3  Lower the book into the held gap, then let go",
         },
@@ -122,9 +122,10 @@ SHOTS = {
         "phases": {
             "pick/ready_paddle": "trolley",
             "pick/insert_paddle": "trolley",
-            "pick/push_books": "trolley",
+            "pick/open_gap": "trolley",
             "pick/release_books": "trolley",
-            "pick/withdraw_paddle": "trolley",
+            "pick/withdraw_hand": "trolley",
+            "pick/pull_out": "trolley",
             "pick/ready_arm": "trolley",
             "pick/reach": "trolley",
             "pick/grip": "trolley",
