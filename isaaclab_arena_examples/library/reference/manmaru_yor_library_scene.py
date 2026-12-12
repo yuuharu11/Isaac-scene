@@ -10,12 +10,14 @@ reBot arms reach with the tool level. A book trolley beside it holds the book to
 working case leaves a gap narrower than that book; the books just right of the gap are dynamic so an arm can
 push them aside. Two requested books stick out of their rows, as patrons often leave them: one on the top shelf
 of bookcase C at the far end of the room and one on the bottom shelf of bookcase B. A third requested book stands
-flush on the top shelf of bookcase B, for the spatula grippers: 1 cm of room on one side, and on the other only
-5 mm before two loose books. Books on the rows
+flush on the top shelf of bookcase B, for the BookFinger grippers: 1 cm of room on one side, and on the other only
+5 mm (7 mm in the BookFinger layout) before two loose books. Books on the rows
 holding a task book are fixed colliders and everything else is decoration.
 
 The dense variant packs the shelving row tighter: a 12 mm gap, five loose books and little free shelf beyond
-them, so the gap must be held open while the book goes in.
+them, so the gap must be held open while the book goes in. The BookFinger layout packs the trolley top shelf
+around the trolley book (9 mm gaps) and leaves 7 mm on the high side of the flush book, room for the closed
+BookFinger paddle.
 """
 
 import numpy as np
@@ -39,6 +41,8 @@ WORK_CASES = {"A": 0.0, "B": 1.06, "C": 2.12}
 """Centre Y of the low bookcases along the rear wall."""
 SLOT_HALF_GAP = 0.052
 """Half of the free width around a book standing on the trolley."""
+PACKED_SLOT_HALF_GAP = 0.0265
+"""Half of the free width around the trolley book in the BookFinger layout: 9 mm on each side."""
 GAP_LOW = 0.030
 """Y of the fixed book face on the low side of the shelf gap in bookcase A."""
 GAP_WIDTH = 0.040
@@ -54,12 +58,12 @@ LOOSE_ROOM = 0.075
 SHELVE_SLOT = (1.35, GAP_LOW + (GAP_WIDTH + PUSH) / 2, LEVELS[2] + BOOK_SIZE[2] / 2)
 """Centre of the widened gap in bookcase A where the book belongs."""
 DENSE_GAP_WIDTH = 0.012
-"""Initial gap in the dense variant: room for one spatula blade, not for a book."""
+"""Initial gap in the dense variant: room for the closed BookFinger paddle, not for a book."""
 DENSE_NEIGHBOUR_HEIGHTS = (0.23, 0.21, 0.24, 0.22, 0.20)
 """Heights of the loose books in the dense variant, from the gap outwards."""
-DENSE_ROOM = 0.045
+DENSE_ROOM = 0.055
 """Free shelf beyond the loose books in the dense variant."""
-DENSE_SLOT_WIDTH = 0.047
+DENSE_SLOT_WIDTH = 0.052
 """Free width between the fixed books and the helper blade that holds the loose books back in the dense variant."""
 DENSE_SLOT = (1.35, GAP_LOW + DENSE_SLOT_WIDTH / 2, LEVELS[2] + BOOK_SIZE[2] / 2)
 """Centre of the held-open gap in the dense variant where the book belongs."""
@@ -85,20 +89,27 @@ LOW_BOOK = (SPINE_X - PROTRUDE + BOOK_SIZE[0] / 2, WORK_CASES["B"] - 0.12, LEVEL
 REQUEST_CLEARANCE = 0.003
 """Free space on each side of a requested book in its row."""
 FLUSH_BOOK = (SPINE_X + BOOK_SIZE[0] / 2, WORK_CASES["B"] + 0.20, LEVELS[2] + BOOK_SIZE[2] / 2)
-"""Requested book on the top shelf of bookcase B, flush with its row, for the spatula gripper."""
+"""Requested book on the top shelf of bookcase B, flush with its row, for the BookFinger grippers."""
 FLUSH_CLEARANCE = 0.010
-"""Free space on the low (-Y) side of the flush book, where a spatula blade slides in."""
+"""Free space on the low (-Y) side of the flush book, where a BookFinger blade slides in."""
 FLUSH_GAP = 0.005
-"""Gap on the high side of the flush book: room for one helper blade, too narrow for the blade pair."""
+"""Gap on the high side of the flush book in the default layout."""
+BOOKFINGER_FLUSH_GAP = 0.007
+"""Gap on the high side of the flush book in the BookFinger layout: room for the closed 5 mm BookFinger paddle,
+too narrow for the open pair."""
 FLUSH_NEIGHBOUR_HEIGHTS = (0.21, 0.23)
 """Heights of the loose books on the high side of the flush book, from the book outwards."""
 FLUSH_ROOM = 0.05
 """Free shelf beyond the loose books next to the flush book, so they can slide."""
 
 
-def flush_neighbour_centres():
-    """Return the centres of the loose books beside the flush book, from the book outwards."""
-    y = FLUSH_BOOK[1] + BOOK_SIZE[1] / 2 + FLUSH_GAP
+def flush_neighbour_centres(gap=FLUSH_GAP):
+    """Return the centres of the loose books beside the flush book, from the book outwards.
+
+    Args:
+        gap: Gap between the flush book and the first loose book.
+    """
+    y = FLUSH_BOOK[1] + BOOK_SIZE[1] / 2 + gap
     centres = []
     for height in FLUSH_NEIGHBOUR_HEIGHTS:
         centres.append((SPINE_X + NEIGHBOUR_SIZE[0] / 2, y + NEIGHBOUR_SIZE[1] / 2, LEVELS[2] + height / 2))
@@ -261,11 +272,12 @@ class _LibraryBuilder:
         self.box("RearSkirting", (0.02, 7.6, 0.10), (2.05, -0.3, FLOOR_Z + 0.05), DARK_WOOD)
         self.box("SideSkirting", (3.6, 0.02, 0.10), (0.30, 3.25, FLOOR_Z + 0.05), DARK_WOOD)
 
-    def build_working_cases(self, dense=False):
+    def build_working_cases(self, dense=False, flush_gap=FLUSH_GAP):
         """Spawn the low working bookcases with category signs, and return the shelved book count.
 
         Args:
             dense: Use the dense shelving row.
+            flush_gap: Gap on the high side of the flush book.
         """
         shelved = 0
         gap_width, heights, room, slot = shelf_gap(dense)
@@ -275,7 +287,7 @@ class _LibraryBuilder:
             half = BOOK_SIZE[1] / 2 + clearance
             return ((book[1] - half, book[1] + half),)
 
-        flush_end = flush_neighbour_centres()[-1][1] + NEIGHBOUR_SIZE[1] / 2 + FLUSH_ROOM
+        flush_end = flush_neighbour_centres(flush_gap)[-1][1] + NEIGHBOUR_SIZE[1] / 2 + FLUSH_ROOM
         keep = {
             "A": {2: ((GAP_LOW - 0.066, loose_end),)},
             "B": {0: around(LOW_BOOK), 2: ((FLUSH_BOOK[1] - BOOK_SIZE[1] / 2 - FLUSH_CLEARANCE, flush_end),)},
@@ -396,15 +408,19 @@ class _LibraryBuilder:
                 )
         self.box(f"{prefix}Handle", (0.025, length, 0.025), (tx + 0.17, ty, levels[-1] + 0.10), (0.45, 0.47, 0.50))
 
-    def build_trolleys(self):
-        """Spawn the task trolley beside bookcase A and a spare one by the counter."""
+    def build_trolleys(self, slot_half_gap=SLOT_HALF_GAP):
+        """Spawn the task trolley beside bookcase A and a spare one by the counter.
+
+        Args:
+            slot_half_gap: Half of the free width around the trolley book.
+        """
         self.book_trolley(
             "Trolley",
             TROLLEY[0],
             TROLLEY[1],
             0.48,
             (0.32, TROLLEY[2]),
-            ((TROLLEY_BOOK[1] - SLOT_HALF_GAP, TROLLEY_BOOK[1] + SLOT_HALF_GAP),),
+            ((TROLLEY_BOOK[1] - slot_half_gap, TROLLEY_BOOK[1] + slot_half_gap),),
         )
         self.book_trolley("SpareTrolley", 0.20, -3.05, 0.80, (0.20, 0.55))
 
@@ -490,12 +506,13 @@ class _LibraryBuilder:
         )
 
 
-def create_manmaru_library(sim, dense=False):
+def create_manmaru_library(sim, dense=False, bookfinger=False):
     """Spawn the room and return the dynamic task books and scene metadata.
 
     Args:
         sim: Simulation context before reset.
         dense: Use the dense shelving row, with five loose books ("neighbour0".."neighbour4").
+        bookfinger: Use the BookFinger layout: a packed trolley shelf and a 7 mm gap beside the flush book.
 
     Returns:
         Mapping of "trolley_book", "neighbour0".."neighbour2", "far_book", "low_book", "flush_book" and
@@ -507,10 +524,11 @@ def create_manmaru_library(sim, dense=False):
     friction = sim_utils.RigidBodyMaterialCfg(static_friction=0.5, dynamic_friction=0.4, restitution=0.0)
     build = _LibraryBuilder(sim_utils, friction, np.random.default_rng(7))
     build.build_shell()
-    shelved = build.build_working_cases(dense)
+    flush_gap = BOOKFINGER_FLUSH_GAP if bookfinger else FLUSH_GAP
+    shelved = build.build_working_cases(dense, flush_gap)
     build.build_windows_and_clock()
     build.build_counter()
-    build.build_trolleys()
+    build.build_trolleys(PACKED_SLOT_HALF_GAP if bookfinger else SLOT_HALF_GAP)
     build.build_reading_corner()
     books = {}
     build.dynamic_book(
@@ -537,7 +555,7 @@ def create_manmaru_library(sim, dense=False):
             0.15,
         )
         y += size[1] + 0.001
-    for i, (xyz, height) in enumerate(zip(flush_neighbour_centres(), FLUSH_NEIGHBOUR_HEIGHTS)):
+    for i, (xyz, height) in enumerate(zip(flush_neighbour_centres(flush_gap), FLUSH_NEIGHBOUR_HEIGHTS)):
         build.dynamic_book(
             books,
             RigidObject,

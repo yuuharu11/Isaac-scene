@@ -59,10 +59,13 @@ FINGER_PAD = (0.05, 0.004, 0.032)
 """Finger pad collision box (approach length, thickness, height) in metres."""
 FINGER_PAD_INNER = 0.0105
 """Distance of the pad's inner face from the jaw centre at zero finger travel, in metres."""
-SPATULA_BLADE = (0.14, 0.002, 0.06)
-"""Spatula blade (length along the approach axis, thickness, height) in metres."""
-SPATULA_AHEAD = 0.12
-"""How far a spatula blade reaches past the fingertip; its inner face continues the finger pad's."""
+BOOKFINGER_STL = ASSET_ROOT / "bookfinger" / "BookFinger.stl"
+"""BookFinger replacement finger (mm): a mounting plate on Z = 0 and a blade along +Z with its flat inner face at
+the plate's +X edge, thinning from 8 mm at the plate to 2.5 mm for its last 26 mm."""
+FINGER_ROOT_X = -0.0648
+"""X of the reBot finger's root face in the finger frame, where a replacement finger bolts on."""
+BOOKFINGER_PLATE = 0.0065
+"""Thickness of the BookFinger mounting plate in metres."""
 
 
 def patch_urdf(source=SOURCE_URDF, target=PATCHED_URDF):
@@ -287,42 +290,89 @@ def usd_path():
     return Path(os.environ.get("MANMARU_YOR_USD", default))
 
 
-def add_spatula_blades(sim_utils, stage, robot_path, side="right", fingers=("left", "right")):
-    """Attach thin spatula blades to fingers of one gripper; call after spawning and before reset.
+def bookfinger_mesh():
+    """Return the BookFinger mesh in the frame of a left finger: vertices (metres) and triangle indices.
 
-    The blades are extra colliders of the finger bodies, so they move with the fingers and inherit the
-    finger physics material. Thin blades slide into the narrow gaps beside a shelved book and grip it there.
+    The plate covers the finger's root face and the flat inner face lies on the finger's inner face (Y = 0), so
+    the blade tip ends 11 mm past the original fingertip.
+    """
+    import numpy as np
+    import trimesh
+
+    mesh = trimesh.load(BOOKFINGER_STL)
+    (x_min, y_min, _), (x_max, y_max, _) = mesh.bounds
+    v = mesh.vertices
+    vertices = 0.001 * np.stack((v[:, 2], x_max - v[:, 0], v[:, 1] - (y_min + y_max) / 2), axis=1)
+    vertices[:, 0] += FINGER_ROOT_X
+    return vertices, np.asarray(mesh.faces)
+
+
+def add_bookfingers(stage, robot_path, side):
+    """Replace both fingers of one gripper with BookFingers; call after spawning and before reset.
+
+    The original finger visual is hidden and its pad collider disabled. The BookFinger renders from the STL and
+    collides as its plate box plus the convex hull of its blade, as part of the finger body (so it inherits the
+    finger physics material). Closed, the two blades form a 5 mm paddle; opened, they slide in beside a book.
 
     Args:
-        sim_utils: The isaaclab.sim module.
         stage: USD stage holding the spawned robot.
         robot_path: Prim path of the spawned robot.
         side: "right" or "left" gripper.
-        fingers: Fingers that get a blade: "left" (+Y of the jaw centre in the tool frame) and/or "right".
 
     Returns:
-        Prim paths of the blades.
+        Prim paths of the BookFinger visuals.
     """
-    from pxr import Usd, UsdPhysics
+    import numpy as np
+    import trimesh
 
-    length, thickness, height = SPATULA_BLADE
-    cfg = sim_utils.CuboidCfg(
-        size=SPATULA_BLADE,
-        collision_props=sim_utils.CollisionPropertiesCfg(contact_offset=0.001, rest_offset=0.0),
-        visual_material=sim_utils.PreviewSurfaceCfg(diffuse_color=(0.74, 0.76, 0.80), metallic=0.6, roughness=0.35),
-    )
+    from pxr import Gf, PhysxSchema, Usd, UsdGeom, UsdPhysics, Vt
+
+    vertices, faces = bookfinger_mesh()
+    blade = trimesh.convex.convex_hull(vertices[vertices[:, 0] > FINGER_ROOT_X + BOOKFINGER_PLATE + 1e-4])
+    plate = vertices[vertices[:, 0] <= FINGER_ROOT_X + BOOKFINGER_PLATE + 1e-4]
     paths = []
     for prim in Usd.PrimRange(stage.GetPrimAtPath(robot_path)):
         name = prim.GetName()
         finger = name.removeprefix(f"{side}_finger_").removesuffix("_link")
-        if not name.startswith(f"{side}_finger_") or finger not in fingers or not prim.HasAPI(UsdPhysics.RigidBodyAPI):
+        if not name.startswith(f"{side}_finger_") or finger not in ("left", "right"):
             continue
-        # Finger frame: x is the approach axis (tip at 0), y the stroke axis; the right finger mirrors y.
-        sign = 1.0 if finger == "left" else -1.0
-        path = f"{prim.GetPath()}/SpatulaBlade"
-        cfg.func(path, cfg, translation=(SPATULA_AHEAD - length / 2, sign * (FINGER_PAD_INNER + thickness / 2), 0.0))
+        if not prim.HasAPI(UsdPhysics.RigidBodyAPI):
+            continue
+        for child in prim.GetChildren():
+            if child.GetName().endswith("__gripper_finger_black"):
+                UsdGeom.Imageable(child).MakeInvisible()
+            elif child.IsA(UsdGeom.Cube) and child.HasAPI(UsdPhysics.CollisionAPI):
+                UsdPhysics.CollisionAPI(child).CreateCollisionEnabledAttr(False)
+        # The right finger mirrors the left one: a half turn about the approach axis keeps the mesh handedness.
+        flip = np.array([1.0, 1.0, 1.0]) if finger == "left" else np.array([1.0, -1.0, -1.0])
+
+        def mesh_prim(path, points, triangles):
+            mesh = UsdGeom.Mesh.Define(stage, path)
+            mesh.CreatePointsAttr(Vt.Vec3fArray.FromNumpy((points * flip).astype(np.float32)))
+            mesh.CreateFaceVertexCountsAttr(Vt.IntArray([3] * len(triangles)))
+            mesh.CreateFaceVertexIndicesAttr(Vt.IntArray(np.asarray(triangles).reshape(-1).tolist()))
+            mesh.CreateSubdivisionSchemeAttr(UsdGeom.Tokens.none)
+            return mesh
+
+        path = f"{prim.GetPath()}/BookFinger"
+        visual = mesh_prim(path, vertices, faces)
+        visual.CreateDisplayColorPrimvar().Set([Gf.Vec3f(0.92, 0.92, 0.89)])
+        colliders = [mesh_prim(f"{path}Blade", np.asarray(blade.vertices), blade.faces)]
+        UsdPhysics.MeshCollisionAPI.Apply(colliders[0].GetPrim()).CreateApproximationAttr("convexHull")
+        lo, hi = plate.min(axis=0) * flip, plate.max(axis=0) * flip
+        box = UsdGeom.Cube.Define(stage, f"{path}Plate")
+        box.CreateSizeAttr(1.0)
+        box.AddTranslateOp().Set(Gf.Vec3d(*((lo + hi) / 2)))
+        box.AddScaleOp().Set(Gf.Vec3f(*np.abs(hi - lo)))
+        colliders.append(box)
+        for collider in colliders:
+            UsdGeom.Imageable(collider).MakeInvisible()
+            UsdPhysics.CollisionAPI.Apply(collider.GetPrim())
+            physx = PhysxSchema.PhysxCollisionAPI.Apply(collider.GetPrim())
+            physx.CreateContactOffsetAttr(0.001)
+            physx.CreateRestOffsetAttr(0.0)
         paths.append(path)
-    assert len(paths) == len(fingers), f"Expected {side} finger bodies {fingers}, found {paths}"
+    assert len(paths) == 2, f"Expected two {side} finger bodies, found {paths}"
     return paths
 
 

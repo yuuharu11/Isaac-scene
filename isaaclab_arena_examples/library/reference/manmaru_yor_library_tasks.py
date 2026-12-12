@@ -14,21 +14,24 @@ book, grips the part of the book that sticks out of its row, slides it out along
 stand it in the checkout box. fetch_far takes it from the top shelf of the farthest bookcase; fetch_low from the
 bottom shelf, below the reach of a level gripper, so the gripper tilts down while the jaws stay level.
 
-shelve_spatula: the same round with spatula blades, two on the right gripper and one on the left. The right
-blades take the trolley book on both sides, the left blade slides the loose books aside, and the right blades
-carry the book into the widened gap and open just enough to slide back out past it.
+The spatula tasks swap all four fingers for BookFingers: printed fingers whose 30 mm wide blades reach 11 mm
+past the original fingertips and thin to 2.5 mm over their last 26 mm. Open, a pair slides into the gaps on
+both sides of a book and grips it 3.5 cm deep; closed, the pair is a 5 mm paddle that enters a narrow gap.
 
-shelve_spatula_hold: the spatula shelving round in the dense variant of the row, where the gap is only 12 mm and
-five loose books leave little free shelf. The left blade, on its -Y finger, pushes the loose books back and
-stays there to hold the gap open; both tool centres meet in front of the body, the left one lower. The right
-blades bring the book in 12 cm above the board, over the left jaw, lower it into the held gap, and withdraw
-before the left blade lets go.
+shelve_spatula: the shelving round with BookFingers. The right pair slides into the 9 mm gaps beside the trolley
+book on a packed trolley shelf and takes it; the left paddle slides the loose books aside, and the right pair
+carries the book into the widened gap and opens just enough to slide back out past it.
 
-fetch_spatula: both grippers carry thin spatula blades that reach past their fingertips, two on the right and
-one on the left. The requested book stands flush with its row on the top shelf of bookcase B, so nothing sticks
-out to grip, and on one side only a 5 mm gap separates it from two loose books: too narrow for the right blade
-pair. The left blade slides into that gap and pushes the loose books aside; then the right blades slide in on
-both sides of the book, squeeze it and draw it out, and the book goes to the checkout box.
+shelve_spatula_hold: the BookFinger shelving round in the dense variant of the row, where the gap is only 12 mm
+and five loose books leave little free shelf. The left paddle pushes the loose books back and stays there to
+hold the gap open; both tool centres meet in front of the body, the left one lower. The right pair brings the
+book in 11 cm above its resting place, over the left jaw, lowers it into the held gap, and withdraws before the
+left paddle lets go.
+
+fetch_spatula: the requested book stands flush with its row on the top shelf of bookcase B, so nothing sticks
+out to grip, and on one side only a 7 mm gap separates it from two loose books: too narrow for the open
+BookFinger pair. The left paddle slides into that gap and pushes the loose books aside; then the right pair
+slides in on both sides of the book, squeezes it and draws it out, and the book goes to the checkout box.
 
 Grippers hold by friction only. The base is a floating, gravity-free articulation that hovers 3 mm above the
 floor and follows a holonomic path through root velocity commands (the swerve modules are steered and spun to
@@ -45,6 +48,7 @@ from pathlib import Path
 
 from isaaclab_arena_examples.library.reference.manmaru_yor_library_scene import (
     BOOK_SIZE,
+    BOOKFINGER_FLUSH_GAP,
     BOX_HALF,
     CASE_FRONT_X,
     CHECKOUT_BOOK,
@@ -56,7 +60,6 @@ from isaaclab_arena_examples.library.reference.manmaru_yor_library_scene import 
     FAR_BOOK,
     FLOOR_Z,
     FLUSH_BOOK,
-    FLUSH_GAP,
     FLUSH_NEIGHBOUR_HEIGHTS,
     GAP_LOW,
     GAP_WIDTH,
@@ -71,23 +74,21 @@ from isaaclab_arena_examples.library.reference.manmaru_yor_library_scene import 
 from isaaclab_arena_examples.library.robots.galbot_robot import smooth_fraction
 from isaaclab_arena_examples.library.robots.manmaru_yor_robot import (
     FINGER_JOINTS,
-    FINGER_PAD_INNER,
     LEFT_ARM_JOINTS,
     LIFT_JOINTS,
     RIGHT_ARM_JOINTS,
-    SPATULA_BLADE,
     STEERING_JOINTS,
     WHEEL_JOINTS,
     WHEEL_RADIUS,
-    add_spatula_blades,
+    add_bookfingers,
 )
 
 NEIGHBOURS = tuple(f"neighbour{i}" for i in range(len(NEIGHBOUR_HEIGHTS)))
 """Loose books the helper arm pushes in the shelve task."""
 FLUSH_NEIGHBOURS = tuple(f"flush_neighbour{i}" for i in range(len(FLUSH_NEIGHBOUR_HEIGHTS)))
-"""Loose books the left blade pushes aside in the spatula fetch task."""
+"""Loose books the left paddle pushes aside in the spatula fetch task."""
 DENSE_NEIGHBOURS = tuple(f"neighbour{i}" for i in range(len(DENSE_NEIGHBOUR_HEIGHTS)))
-"""Loose books the left blade holds back in the dense shelving row."""
+"""Loose books the left paddle holds back in the dense shelving row."""
 BOOKS = ("trolley_book", *NEIGHBOURS, "far_book", "low_book", "flush_book", *FLUSH_NEIGHBOURS)
 """Dynamic books in the default scene."""
 ARM_JOINTS = {"left": LEFT_ARM_JOINTS, "right": RIGHT_ARM_JOINTS}
@@ -118,28 +119,38 @@ FETCH_GRIP_DEPTH = 0.04
 """Book centre ahead of the tool centre when fetching: the jaws hold the protruding part, 2 cm clear of the row."""
 CASE_EXIT_X = CASE_FRONT_X - 0.055
 """The requested book is slid out until its back edge is here, clear of the case before it is lifted."""
-SPATULA_GRIP_DEPTH = 0.10
-"""Book centre ahead of the tool centre with spatula blades: fingertips 2 cm clear of the flush row."""
-BLADE_OPEN = 0.0105
-"""Finger travel while the blades slide in: 3.5 mm clear of the book, 4.5 mm clear of its neighbours."""
-HELPER_BLADE_Y = FINGER_PAD_INNER + SPATULA_BLADE[1] / 2
-"""Offset (+Y) of the single left blade's centre from the closed left jaw centre."""
+BOOKFINGER_TIP = 0.011
+"""Distance of the BookFinger tips ahead of the tool centre (the original fingertips)."""
+BOOKFINGER_INSERT = 0.035
+"""Depth the open BookFinger pair enters a row past the book spines; at the spines the blades are 3.9 mm thick."""
+SPATULA_GRIP_DEPTH = BOOK_SIZE[0] / 2 + BOOKFINGER_TIP - BOOKFINGER_INSERT
+"""Book centre ahead of the tool centre when the BookFinger pair holds a book."""
+PADDLE_INSERT = 0.025
+"""Depth the closed BookFinger paddle enters a gap, all within the blades' thin part."""
+HOLD_PADDLE_INSERT = 0.04
+"""Paddle depth in the dense row: deeper pushes reach nearer the middle of five loose books, so they slide instead
+of turning about their back ends; at the spines the paddle is 9 mm thick, inside the 12 mm gap."""
+PADDLE_HALF = 0.0025
+"""Half the thickness of the closed BookFinger paddle."""
+BF_OPEN, BF_SLIDE, BF_SQUEEZE, BF_PADDLE = 0.03, BOOK_SIZE[1] / 2 + 0.002, BOOK_SIZE[1] / 2 - 0.007, 0.0
+"""BookFinger joint magnitudes (inner blade face from the jaw centre): open, sliding in 2 mm clear of a book,
+squeezing 7 mm inside the 35 mm book, and closed into a paddle."""
 FLUSH_PUSH = 0.03
-"""Distance the left blade slides the loose books away from the flush book."""
+"""Distance the left paddle slides the loose books away from the flush book."""
 BLADE_BACK_OFF = 0.006
-"""Distance the left blade moves back off the pushed books before withdrawing."""
+"""Distance the left paddle moves back off the pushed books before withdrawing."""
 BLADE_GAP_MARGIN = 0.003
-"""Distance of the left blade from the loose book it starts to push in the shelve task."""
-DENSE_PUSH = DENSE_SLOT_WIDTH - DENSE_GAP_WIDTH + SPATULA_BLADE[1] + BLADE_GAP_MARGIN
-"""Distance the left blade slides the loose books in the dense row, so it holds them back at the slot edge."""
+"""Distance of the left paddle from the loose book it starts to push in the shelve tasks."""
+DENSE_PUSH = DENSE_SLOT_WIDTH - DENSE_GAP_WIDTH + 2 * PADDLE_HALF + BLADE_GAP_MARGIN
+"""Distance the left paddle slides the loose books in the dense row, so it holds them back at the slot edge."""
 HOLD_DROP = 0.08
-"""Height of the right tool centre over the left one while the left blade holds the gap open."""
+"""Height of the right tool centre over the left one while the left paddle holds the gap open."""
 HOLD_RAISE = 0.11
 """Height above its resting place at which the book enters the held gap, clear of the left jaw, before it is lowered."""
 HOLD_BACK_OFF = 0.003
-"""Distance the holding blade moves back off the loose books before withdrawing; the shelved book is 6 mm away."""
-SPATULA_TUCK = (0.19, -0.26, 0.25)
-"""Right tool centre while carrying a book held farther out on the blades."""
+"""Distance the holding paddle moves back off the loose books before withdrawing; the shelved book is 8 mm away."""
+SPATULA_TUCK = (0.23, -0.26, 0.25)
+"""Right tool centre while carrying a book held on the BookFingers."""
 AISLE_X = 0.30
 """Base X while driving along the aisle between the counter and the bookcases."""
 CARRY_LIFT = 0.30
@@ -287,7 +298,8 @@ def pick_trolley_book(p, spatula):
 
     Args:
         p: Planner beside the trolley.
-        spatula: Slide the spatula blades in on both sides of the book, instead of gripping it directly.
+        spatula: Slide the BookFinger pair into the gaps on both sides of the book, instead of gripping it with the
+            pads.
 
     Returns:
         Distance of the book centre ahead of the tool centre.
@@ -296,9 +308,9 @@ def pick_trolley_book(p, spatula):
     p.move("start", 1.5, fingers={"left": OPEN, "right": OPEN})
     p.move("pick/drive_to_trolley", 4.5, base=p.base_for(TROLLEY_BOOK, "right", depth), settle=0.3)
     p.move("pick/set_height", 2.0, lift=p.lift_for(TROLLEY_BOOK[2] + GRIP_ABOVE_CENTRE))
-    p.ready("pick/ready_arm", 2.5, "right", fingers={"right": BLADE_OPEN} if spatula else None)
+    p.ready("pick/ready_arm", 2.5, "right", fingers={"right": BF_SLIDE} if spatula else None)
     p.cart_move("pick/reach", 2.5, "right", p.work["right"], settle=0.5)
-    p.move("pick/grip", 1.5, fingers={"right": SQUEEZE}, settle=0.5)
+    p.move("pick/grip", 1.5, fingers={"right": BF_SQUEEZE if spatula else SQUEEZE}, settle=0.5)
     p.move("pick/lift_book", 2.0, lift=p.lift_for(CARRY_TCP_Z))
     p.cart_move("pick/retract", 2.0, "right", p.reach_tcp("right"))
     p.cart_move("pick/tuck_book", 2.0, "right", SPATULA_TUCK if spatula else TUCK)
@@ -310,16 +322,15 @@ def plan_shelve(p, spatula=False):
 
     Args:
         p: Planner beside the trolley.
-        spatula: Hold the book between spatula blades and widen the gap with the single left blade, instead of
-            gripping the book directly and pushing with the closed left jaw.
+        spatula: Hold the book on the BookFinger pair and widen the gap with the left BookFinger paddle, instead of
+            gripping the book with the pads and pushing with the closed left jaw.
     """
     work = p.work
     depth = pick_trolley_book(p, spatula)
     p.move("pick/lower_lift", 2.0, lift=p.lift_for(LEVELS[2] + PUSH_TCP[1]))
     if spatula:
-        # The left blade enters just short of the first loose book, so it pushes that book the full distance.
-        blade_y = GAP_LOW + GAP_WIDTH - SPATULA_BLADE[1] / 2 - BLADE_GAP_MARGIN
-        blade_widen_gap(p, blade_y, PUSH, 3.5)
+        # The paddle enters just short of the first loose book, so it pushes that book the full distance.
+        paddle_widen_gap(p, GAP_LOW + GAP_WIDTH - PADDLE_HALF - BLADE_GAP_MARGIN, PUSH, 3.5)
     else:
         # Left arm closes into a paddle, enters the narrow gap and slides the loose books aside.
         gap = p.base_for((PUSH_TCP[0], GAP_LOW + GAP_WIDTH / 2), "left")
@@ -337,8 +348,8 @@ def plan_shelve(p, spatula=False):
     # Book bottom 8 mm above the shelf board before sliding in.
     p.move("shelve/set_height", 2.0, lift=p.lift_for(SHELVE_SLOT[2] + GRIP_ABOVE_CENTRE + 0.008))
     p.cart_move("shelve/insert_book", 4.5, "right", work["right"], settle=0.5)
-    # Blades open only to their sliding width, so they do not shove the books beside the slot.
-    p.move("shelve/release", 1.5, fingers={"right": BLADE_OPEN} if spatula else {"right": OPEN}, settle=0.5)
+    # BookFingers open only to their sliding width, so they do not shove the books beside the slot.
+    p.move("shelve/release", 1.5, fingers={"right": BF_SLIDE if spatula else OPEN}, settle=0.5)
     p.cart_move("shelve/withdraw", 2.5, "right", p.reach_tcp("right"))
     p.stow("shelve/stow_arm", "right")
     p.move("leave", 3.0, base=(p.base[0] - 0.30, p.base[1]))
@@ -346,33 +357,33 @@ def plan_shelve(p, spatula=False):
 
 
 def plan_shelve_hold(p):
-    """Take the trolley book on the right blades, hold the dense row's gap open with the left blade, and lower the
-    book into the held gap.
+    """Take the trolley book on the right BookFingers, hold the dense row's gap open with the left paddle, and
+    lower the book into the held gap.
 
     Args:
         p: Planner beside the trolley.
     """
     pick_trolley_book(p, spatula=True)
-    # The left blade sits on the -Y finger, so its jaw stays beside the loose books and clear of the right jaw.
-    blade_y = GAP_LOW + DENSE_GAP_WIDTH - SPATULA_BLADE[1] / 2 - BLADE_GAP_MARGIN
-    spread = blade_y + DENSE_PUSH + HELPER_BLADE_Y - DENSE_SLOT[1]
+    paddle_y = GAP_LOW + DENSE_GAP_WIDTH - PADDLE_HALF - BLADE_GAP_MARGIN
+    spread = paddle_y + DENSE_PUSH - DENSE_SLOT[1]
     p.set_work("right", (WORK_REACH[0], -spread / 2, WORK_REACH[2]))
-    p.set_work("left", (WORK_REACH[0], spread / 2 - DENSE_PUSH, WORK_REACH[2] - HOLD_DROP))
+    reach_x = WORK_REACH[0] - (BOOKFINGER_INSERT - HOLD_PADDLE_INSERT)
+    p.set_work("left", (reach_x, spread / 2 - DENSE_PUSH, WORK_REACH[2] - HOLD_DROP))
     # Book bottom 8 mm above the board once lowered; the base then stays put until both arms are out.
     base = p.base_for(DENSE_SLOT, "right", SPATULA_GRIP_DEPTH)
     p.move("pick/lower_lift", 2.0, lift=p.lift_for(DENSE_SLOT[2] + GRIP_ABOVE_CENTRE + 0.008))
     p.move("gap/drive_to_shelf", 3.5, base=(AISLE_X, base[1]))
     p.move("gap/approach_shelf", 2.5, base=base, settle=0.3)
-    p.ready("gap/ready_arm", 2.5, "left", fingers={"left": SQUEEZE})
+    p.ready("gap/ready_arm", 2.5, "left", fingers={"left": BF_PADDLE})
     p.cart_move("gap/insert_blade", 3.0, "left", p.work["left"], settle=0.5)
     lx, ly, lz = p.work["left"]
     p.cart_move("gap/push_books", 3.5, "left", (lx, ly + DENSE_PUSH, lz), settle=0.5)
-    # The left blade stays, holding the loose books back, while the right blades bring the book in above the gap.
+    # The paddle stays, holding the loose books back, while the right pair brings the book in above the gap.
     rx, ry, rz = p.work["right"]
     p.cart_move("shelve/untuck_book", 3.0, "right", (rx - REACH, ry, rz + HOLD_RAISE))
     p.cart_move("shelve/reach_over_gap", 3.5, "right", (rx, ry, rz + HOLD_RAISE), settle=0.3)
     p.cart_move("shelve/lower_book", 3.0, "right", p.work["right"], settle=0.5)
-    p.move("shelve/release", 1.5, fingers={"right": BLADE_OPEN}, settle=0.5)
+    p.move("shelve/release", 1.5, fingers={"right": BF_SLIDE}, settle=0.5)
     p.cart_move("shelve/withdraw", 2.5, "right", p.reach_tcp("right"))
     back = DENSE_PUSH - HOLD_BACK_OFF
     p.cart_move("gap/release_books", 1.0, "left", (lx, ly + back, lz), settle=0.3)
@@ -383,28 +394,26 @@ def plan_shelve_hold(p):
     p.move("done", 2.0)
 
 
-def blade_widen_gap(p, blade_y, push, travel, lift=None):
-    """Drive to a shelf gap and widen it towards +Y with the single left blade.
-
-    The closed left jaw stays 2 cm outside the row; only its blade, on the +Y finger, enters the gap.
+def paddle_widen_gap(p, paddle_y, push, travel, lift=None):
+    """Drive to a shelf gap and widen it towards +Y with the closed left BookFinger paddle.
 
     Args:
         p: Planner in the aisle.
-        blade_y: World Y of the blade centre in the gap.
-        push: Distance the blade slides towards +Y.
+        paddle_y: World Y of the paddle centre in the gap.
+        push: Distance the paddle slides towards +Y.
         travel: Seconds to drive along the aisle.
         lift: Lift to set once in front of the shelf; None keeps the current lift.
     """
-    base = p.base_for((SPINE_X - 0.02, blade_y - HELPER_BLADE_Y), "left")
+    base = p.base_for((SPINE_X - BOOKFINGER_TIP + PADDLE_INSERT, paddle_y), "left")
     p.move("gap/drive_to_shelf", travel, base=(AISLE_X, base[1]))
     p.move("gap/approach_shelf", 2.5, base=base, settle=0.3)
     if lift is not None:
         p.move("gap/set_height", 2.0, lift=lift)
-    p.ready("gap/ready_arm", 2.5, "left", fingers={"left": SQUEEZE})
+    p.ready("gap/ready_arm", 2.5, "left", fingers={"left": BF_PADDLE})
     p.cart_move("gap/insert_blade", 3.0, "left", p.work["left"], settle=0.5)
     wx, wy, wz = p.work["left"]
     p.cart_move("gap/push_books", 3.5, "left", (wx, wy + push, wz), settle=0.5)
-    # Back the blade off the pushed book first, so friction does not drag it out while withdrawing.
+    # Back the paddle off the pushed book first, so friction does not drag it out while withdrawing.
     back = push - BLADE_BACK_OFF
     p.cart_move("gap/release_books", 1.0, "left", (wx, wy + back, wz), settle=0.3)
     p.cart_move("gap/withdraw", 2.5, "left", p.reach_tcp("left", back))
@@ -412,15 +421,15 @@ def blade_widen_gap(p, blade_y, push, travel, lift=None):
 
 
 def widen_flush_gap(p, book, lift):
-    """Drive to the flush book and widen the narrow gap on its high side with the single left blade.
+    """Drive to the flush book and widen the narrow gap on its high side with the left paddle.
 
     Args:
-        p: Planner in the aisle, with the left work pose at the height of the right grip.
+        p: Planner in the aisle.
         book: Flush book centre.
-        lift: Lift of the right grip; the left blade works at the same height.
+        lift: Lift of the right grip; the left paddle works at the same height.
     """
     p.set_work("left", (WORK_REACH[0], -WORK_REACH[1], p.work["right"][2]))
-    blade_widen_gap(p, book[1] + BOOK_SIZE[1] / 2 + FLUSH_GAP / 2, FLUSH_PUSH, 7.0, lift)
+    paddle_widen_gap(p, book[1] + BOOK_SIZE[1] / 2 + BOOKFINGER_FLUSH_GAP / 2, FLUSH_PUSH, 7.0, lift)
     # Stowing raised the lift; bring it back to the grip height.
     p.move("fetch/set_height", 1.5, lift=lift)
 
@@ -433,7 +442,7 @@ def plan_fetch(p, book, pitch, reach_x, spatula=False):
         book: Book centre on the shelf.
         pitch: Downward tilt of the gripper in degrees (the jaw stroke stays level, so the book stays upright).
         reach_x: Forward tool-centre offset of the work pose from the base.
-        spatula: Slide spatula blades in beside a flush book, instead of gripping the part that sticks out.
+        spatula: Slide the BookFinger pair in beside a flush book, instead of gripping the part that sticks out.
     """
     depth = SPATULA_GRIP_DEPTH if spatula else FETCH_GRIP_DEPTH
     grip_z = book[2] + GRIP_ABOVE_CENTRE
@@ -450,12 +459,10 @@ def plan_fetch(p, book, pitch, reach_x, spatula=False):
         p.move("fetch/drive_to_shelf", 7.0, base=(AISLE_X, shelf[1]))
         p.move("fetch/approach_shelf", 2.5, base=shelf, settle=0.3)
         p.move("fetch/set_height", 2.0, lift=lift)
-    # Spatula blades close to just wider than the book, so they fit the gaps beside it.
-    p.ready(
-        "fetch/ready_arm", 2.5, "right", fingers={"right": BLADE_OPEN} if spatula else None, approach=pitched(pitch)
-    )
+    # BookFingers close to just wider than the book, so they fit the gaps beside it.
+    p.ready("fetch/ready_arm", 2.5, "right", fingers={"right": BF_SLIDE} if spatula else None, approach=pitched(pitch))
     p.cart_move("fetch/slide_in_blades" if spatula else "fetch/reach", 2.5, "right", p.work["right"], settle=0.5)
-    p.move("fetch/grip", 1.5, fingers={"right": SQUEEZE}, settle=0.5)
+    p.move("fetch/grip", 1.5, fingers={"right": BF_SQUEEZE if spatula else SQUEEZE}, settle=0.5)
     wx, wy, wz = p.work["right"]
     # Slide the book out along the shelf, raised a few millimetres so it does not drag on the board.
     pull = book[0] + BOOK_SIZE[0] / 2 - CASE_EXIT_X
@@ -493,8 +500,8 @@ TASKS = {
     },
     "shelve_spatula": {
         "title": (
-            "two-arm spatula shelving: the right blades take the trolley book, the left blade widens the gap, the"
-            " right blades slide the book in"
+            "two-arm BookFinger shelving: the right pair takes the book from a packed trolley, the left paddle widens"
+            " the gap, the right pair slides the book in"
         ),
         "video": "manmaru-yor-spatula-two-arm-shelving",
         "book": "trolley_book",
@@ -503,8 +510,8 @@ TASKS = {
     },
     "shelve_spatula_hold": {
         "title": (
-            "two-arm spatula shelving into a tight gap: the left blade pushes the loose books back and holds them"
-            " while the right blades lower the book into the gap"
+            "two-arm BookFinger shelving into a tight gap: the left paddle pushes the loose books back and holds them"
+            " while the right pair lowers the book into the gap"
         ),
         "video": "manmaru-yor-spatula-hold-gap-shelving",
         "book": "trolley_book",
@@ -531,8 +538,8 @@ TASKS = {
     },
     "fetch_spatula": {
         "title": (
-            "two-arm spatula fetch: the left blade widens the narrow gap beside a flush book on the top shelf of"
-            " bookcase B, the right blades slide in beside the book, draw it out and stand it in the checkout box"
+            "two-arm BookFinger fetch: the left paddle widens the narrow gap beside a flush book on the top shelf of"
+            " bookcase B, the right pair slides in beside the book, draws it out and stands it in the checkout box"
         ),
         "video": "manmaru-yor-spatula-two-arm-fetch",
         "book": "flush_book",
@@ -541,7 +548,7 @@ TASKS = {
     },
 }
 """Task name: report title, video name, the book it moves, the start base position, whether the grippers carry
-spatula blades and whether the shelving row is the dense variant."""
+BookFingers and whether the shelving row is the dense variant."""
 
 
 def task_books(task):
@@ -695,7 +702,8 @@ def run(args, app):
     animator = SwerveAnimator(ik)
     dt = 1 / 240
     sim = sim_utils.SimulationContext(sim_utils.SimulationCfg(dt=dt, device="cpu", use_fabric=False))
-    books, metadata = create_manmaru_library(sim, dense=TASKS[args.task].get("dense", False))
+    spatula = TASKS[args.task].get("spatula", False)
+    books, metadata = create_manmaru_library(sim, dense=TASKS[args.task].get("dense", False), bookfinger=spatula)
     book_names = task_books(args.task)
     z0 = FLOOR_Z + HOVER
     cfg = make_manmaru_yor_cfg(position=(*segments[0].base, z0))
@@ -707,12 +715,9 @@ def run(args, app):
     }
     cfg.actuators["fingers"].effort_limit_sim = FINGER_FORCE
     robot = Articulation(cfg)
-    spatula = TASKS[args.task].get("spatula", False)
     if spatula:
-        add_spatula_blades(sim_utils, sim.stage, cfg.prim_path, "right")
-        # The holding blade sits on the -Y finger, so the left jaw stays clear of the right one.
-        helper = "right" if args.task == "shelve_spatula_hold" else "left"
-        add_spatula_blades(sim_utils, sim.stage, cfg.prim_path, "left", fingers=(helper,))
+        for side in ARM_JOINTS:
+            add_bookfingers(sim.stage, cfg.prim_path, side)
     pad = sim_utils.RigidBodyMaterialCfg(static_friction=PAD_FRICTION, dynamic_friction=PAD_FRICTION)
     pad.func("/World/Materials/GripperPad", pad)
     from pxr import Usd, UsdPhysics, UsdShade
@@ -748,7 +753,7 @@ def run(args, app):
             "self collisions disabled",
             "lift joint added to the official fixed mast model",
             *(
-                ["2 mm spatula blades reaching 12 cm past the fingertips: two on the right gripper, one on the left"]
+                ["BookFinger STL replaces all four fingers; it collides as its plate box and blade convex hull"]
                 if spatula
                 else []
             ),

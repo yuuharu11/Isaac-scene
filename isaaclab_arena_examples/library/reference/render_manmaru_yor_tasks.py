@@ -82,9 +82,9 @@ SHOTS = {
     },
     "shelve_spatula": {
         "stages": {
-            "pick": "1/3  Take the book from the trolley between the right blades",
-            "gap": "2/3  Widen the gap with the left blade",
-            "shelve": "3/3  Slide the book into the gap on the blades",
+            "pick": "1/3  Slide the right BookFingers in beside the trolley book and take it",
+            "gap": "2/3  Widen the gap with the closed left BookFingers",
+            "shelve": "3/3  Slide the book into the gap on the BookFingers",
         },
         "close_ups": {
             "trolley": ((0.40, TROLLEY_BOOK[1] - 0.95, 1.50), (0.72, TROLLEY_BOOK[1] + 0.05, 0.95)),
@@ -110,8 +110,8 @@ SHOTS = {
     },
     "shelve_spatula_hold": {
         "stages": {
-            "pick": "1/3  Take the book from the trolley between the right blades",
-            "gap": "2/3  Push the loose books back with the left blade and hold them",
+            "pick": "1/3  Slide the right BookFingers in beside the trolley book and take it",
+            "gap": "2/3  Push the loose books back with the closed left BookFingers and hold them",
             "shelve": "3/3  Lower the book into the held gap, then let go",
         },
         "close_ups": {
@@ -157,8 +157,8 @@ SHOTS = {
     },
     "fetch_spatula": {
         "stages": {
-            "gap": "1/4  Widen the narrow gap with the left blade",
-            "fetch": "2/4  Slide the right blades beside the book and draw it out",
+            "gap": "1/4  Widen the narrow gap with the closed left BookFingers",
+            "fetch": "2/4  Slide the right BookFingers beside the book and draw it out",
             "carry": "3/4  Carry it to the counter",
             "checkout": "4/4  Stand it in the checkout box",
         },
