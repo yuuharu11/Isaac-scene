@@ -79,6 +79,34 @@ SHOTS = {
             "shelve/withdraw": "slot",
         },
     },
+    "shelve_spatula": {
+        "stages": {
+            "pick": "1/3  Take the book from the trolley between the right blades",
+            "gap": "2/3  Widen the gap with the left blade",
+            "shelve": "3/3  Slide the book into the gap on the blades",
+        },
+        "close_ups": {
+            "trolley": ((0.40, TROLLEY_BOOK[1] - 0.95, 1.50), (0.72, TROLLEY_BOOK[1] + 0.05, 0.95)),
+            "gap": ((0.95, GAP_Y + 0.42, 1.42), (1.33, GAP_Y + 0.02, 0.93)),
+            "slot": ((0.95, SHELVE_SLOT[1] - 0.40, 1.42), (1.33, SHELVE_SLOT[1], 0.93)),
+        },
+        "phases": {
+            "pick/ready_arm": "trolley",
+            "pick/reach": "trolley",
+            "pick/grip": "trolley",
+            "pick/lift_book": "trolley",
+            "pick/retract": "trolley",
+            "gap/ready_arm": "gap",
+            "gap/insert_blade": "gap",
+            "gap/push_books": "gap",
+            "gap/release_books": "gap",
+            "gap/withdraw": "gap",
+            "shelve/set_height": "slot",
+            "shelve/insert_book": "slot",
+            "shelve/release": "slot",
+            "shelve/withdraw": "slot",
+        },
+    },
     "fetch_far": {
         "stages": {
             "fetch": "1/3  Take the requested book from the far bookcase",

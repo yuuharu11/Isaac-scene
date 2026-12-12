@@ -14,6 +14,10 @@ book, grips the part of the book that sticks out of its row, slides it out along
 stand it in the checkout box. fetch_far takes it from the top shelf of the farthest bookcase; fetch_low from the
 bottom shelf, below the reach of a level gripper, so the gripper tilts down while the jaws stay level.
 
+shelve_spatula: the same round with spatula blades, two on the right gripper and one on the left. The right
+blades take the trolley book on both sides, the left blade slides the loose books aside, and the right blades
+carry the book into the widened gap and open just enough to slide back out past it.
+
 fetch_spatula: both grippers carry thin spatula blades that reach past their fingertips, two on the right and
 one on the left. The requested book stands flush with its row on the top shelf of bookcase B, so nothing sticks
 out to grip, and on one side only a 5 mm gap separates it from two loose books: too narrow for the right blade
@@ -112,6 +116,8 @@ FLUSH_PUSH = 0.03
 """Distance the left blade slides the loose books away from the flush book."""
 BLADE_BACK_OFF = 0.006
 """Distance the left blade moves back off the pushed books before withdrawing."""
+BLADE_GAP_MARGIN = 0.003
+"""Distance of the left blade from the loose book it starts to push in the shelve task."""
 SPATULA_TUCK = (0.19, -0.26, 0.25)
 """Right tool centre while carrying a book held farther out on the blades."""
 AISLE_X = 0.30
@@ -256,41 +262,83 @@ class Planner:
         self.approach[side] = (1.0, 0.0, 0.0)
 
 
-def plan_shelve(p):
-    """Take the trolley book, widen the shelf gap with the left arm, and shelve the book with the right arm."""
+def plan_shelve(p, spatula=False):
+    """Take the trolley book, widen the shelf gap with the left arm, and shelve the book with the right arm.
+
+    Args:
+        p: Planner beside the trolley.
+        spatula: Hold the book between spatula blades and widen the gap with the single left blade, instead of
+            gripping the book directly and pushing with the closed left jaw.
+    """
     work = p.work
+    depth = SPATULA_GRIP_DEPTH if spatula else GRIP_DEPTH
+    blades = {"right": BLADE_OPEN} if spatula else None
     p.move("start", 1.5, fingers={"left": OPEN, "right": OPEN})
     # Right arm takes the book from the trolley and tucks it in.
-    p.move("pick/drive_to_trolley", 4.5, base=p.base_for(TROLLEY_BOOK, "right", GRIP_DEPTH), settle=0.3)
+    p.move("pick/drive_to_trolley", 4.5, base=p.base_for(TROLLEY_BOOK, "right", depth), settle=0.3)
     p.move("pick/set_height", 2.0, lift=p.lift_for(TROLLEY_BOOK[2] + GRIP_ABOVE_CENTRE))
-    p.ready("pick/ready_arm", 2.5, "right")
+    p.ready("pick/ready_arm", 2.5, "right", fingers=blades)
     p.cart_move("pick/reach", 2.5, "right", work["right"], settle=0.5)
     p.move("pick/grip", 1.5, fingers={"right": SQUEEZE}, settle=0.5)
     p.move("pick/lift_book", 2.0, lift=p.lift_for(CARRY_TCP_Z))
     p.cart_move("pick/retract", 2.0, "right", p.reach_tcp("right"))
-    p.cart_move("pick/tuck_book", 2.0, "right", TUCK)
+    p.cart_move("pick/tuck_book", 2.0, "right", SPATULA_TUCK if spatula else TUCK)
     p.move("pick/lower_lift", 2.0, lift=p.lift_for(LEVELS[2] + PUSH_TCP[1]))
-    # Left arm closes into a paddle, enters the narrow gap and slides the loose books aside.
-    gap = p.base_for((PUSH_TCP[0], GAP_LOW + GAP_WIDTH / 2), "left")
-    p.move("gap/drive_to_gap", 3.5, base=(0.30, gap[1]))
-    p.move("gap/approach_shelf", 3.5, base=gap, settle=0.3)
-    p.ready("gap/ready_arm", 2.5, "left", fingers={"left": SQUEEZE})
-    p.cart_move("gap/insert_paddle", 3.0, "left", work["left"], settle=0.5)
-    wx, wy, wz = work["left"]
-    p.cart_move("gap/push_books", 3.5, "left", (wx, wy + PUSH, wz), settle=0.5)
-    p.cart_move("gap/withdraw", 2.5, "left", p.reach_tcp("left", PUSH))
-    p.stow("gap/stow_arm", "left", fingers={"left": OPEN})
+    if spatula:
+        # The left blade enters just short of the first loose book, so it pushes that book the full distance.
+        blade_y = GAP_LOW + GAP_WIDTH - SPATULA_BLADE[1] / 2 - BLADE_GAP_MARGIN
+        blade_widen_gap(p, blade_y, PUSH, 3.5)
+    else:
+        # Left arm closes into a paddle, enters the narrow gap and slides the loose books aside.
+        gap = p.base_for((PUSH_TCP[0], GAP_LOW + GAP_WIDTH / 2), "left")
+        p.move("gap/drive_to_gap", 3.5, base=(0.30, gap[1]))
+        p.move("gap/approach_shelf", 3.5, base=gap, settle=0.3)
+        p.ready("gap/ready_arm", 2.5, "left", fingers={"left": SQUEEZE})
+        p.cart_move("gap/insert_paddle", 3.0, "left", work["left"], settle=0.5)
+        wx, wy, wz = work["left"]
+        p.cart_move("gap/push_books", 3.5, "left", (wx, wy + PUSH, wz), settle=0.5)
+        p.cart_move("gap/withdraw", 2.5, "left", p.reach_tcp("left", PUSH))
+        p.stow("gap/stow_arm", "left", fingers={"left": OPEN})
     # Right arm slides the book into the widened gap.
-    p.move("shelve/drive_to_slot", 3.5, base=p.base_for(SHELVE_SLOT, "right", GRIP_DEPTH), settle=0.3)
+    p.move("shelve/drive_to_slot", 3.5, base=p.base_for(SHELVE_SLOT, "right", depth), settle=0.3)
     p.cart_move("shelve/untuck_book", 2.5, "right", p.reach_tcp("right"))
     # Book bottom 8 mm above the shelf board before sliding in.
     p.move("shelve/set_height", 2.0, lift=p.lift_for(SHELVE_SLOT[2] + GRIP_ABOVE_CENTRE + 0.008))
     p.cart_move("shelve/insert_book", 4.5, "right", work["right"], settle=0.5)
-    p.move("shelve/release", 1.5, fingers={"right": OPEN}, settle=0.5)
+    # Blades open only to their sliding width, so they do not shove the books beside the slot.
+    p.move("shelve/release", 1.5, fingers=blades or {"right": OPEN}, settle=0.5)
     p.cart_move("shelve/withdraw", 2.5, "right", p.reach_tcp("right"))
     p.stow("shelve/stow_arm", "right")
     p.move("leave", 3.0, base=(p.base[0] - 0.30, p.base[1]))
     p.move("done", 2.0)
+
+
+def blade_widen_gap(p, blade_y, push, travel, lift=None):
+    """Drive to a shelf gap and widen it towards +Y with the single left blade.
+
+    The closed left jaw stays 2 cm outside the row; only its blade, on the +Y finger, enters the gap.
+
+    Args:
+        p: Planner in the aisle.
+        blade_y: World Y of the blade centre in the gap.
+        push: Distance the blade slides towards +Y.
+        travel: Seconds to drive along the aisle.
+        lift: Lift to set once in front of the shelf; None keeps the current lift.
+    """
+    base = p.base_for((SPINE_X - 0.02, blade_y - HELPER_BLADE_Y), "left")
+    p.move("gap/drive_to_shelf", travel, base=(AISLE_X, base[1]))
+    p.move("gap/approach_shelf", 2.5, base=base, settle=0.3)
+    if lift is not None:
+        p.move("gap/set_height", 2.0, lift=lift)
+    p.ready("gap/ready_arm", 2.5, "left", fingers={"left": SQUEEZE})
+    p.cart_move("gap/insert_blade", 3.0, "left", p.work["left"], settle=0.5)
+    wx, wy, wz = p.work["left"]
+    p.cart_move("gap/push_books", 3.5, "left", (wx, wy + push, wz), settle=0.5)
+    # Back the blade off the pushed book first, so friction does not drag it out while withdrawing.
+    back = push - BLADE_BACK_OFF
+    p.cart_move("gap/release_books", 1.0, "left", (wx, wy + back, wz), settle=0.3)
+    p.cart_move("gap/withdraw", 2.5, "left", p.reach_tcp("left", back))
+    p.stow("gap/stow_arm", "left", fingers={"left": OPEN})
 
 
 def widen_flush_gap(p, book, lift):
@@ -301,22 +349,8 @@ def widen_flush_gap(p, book, lift):
         book: Flush book centre.
         lift: Lift of the right grip; the left blade works at the same height.
     """
-    gap_y = book[1] + BOOK_SIZE[1] / 2 + FLUSH_GAP / 2
     p.set_work("left", (WORK_REACH[0], -WORK_REACH[1], p.work["right"][2]))
-    # The closed left jaw stays 2 cm outside the row; only its blade, on the +Y finger, enters the gap.
-    base = p.base_for((SPINE_X - 0.02, gap_y - HELPER_BLADE_Y), "left")
-    p.move("gap/drive_to_shelf", 7.0, base=(AISLE_X, base[1]))
-    p.move("gap/approach_shelf", 2.5, base=base, settle=0.3)
-    p.move("gap/set_height", 2.0, lift=lift)
-    p.ready("gap/ready_arm", 2.5, "left", fingers={"left": SQUEEZE})
-    p.cart_move("gap/insert_blade", 3.0, "left", p.work["left"], settle=0.5)
-    wx, wy, wz = p.work["left"]
-    p.cart_move("gap/push_books", 3.5, "left", (wx, wy + FLUSH_PUSH, wz), settle=0.5)
-    # Back the blade off the pushed book first, so friction does not drag it out while withdrawing.
-    back = FLUSH_PUSH - BLADE_BACK_OFF
-    p.cart_move("gap/release_books", 1.0, "left", (wx, wy + back, wz), settle=0.3)
-    p.cart_move("gap/withdraw", 2.5, "left", p.reach_tcp("left", back))
-    p.stow("gap/stow_arm", "left", fingers={"left": OPEN})
+    blade_widen_gap(p, book[1] + BOOK_SIZE[1] / 2 + FLUSH_GAP / 2, FLUSH_PUSH, 7.0, lift)
     # Stowing raised the lift; bring it back to the grip height.
     p.move("fetch/set_height", 1.5, lift=lift)
 
@@ -387,6 +421,16 @@ TASKS = {
         "book": "trolley_book",
         "start": (0.0, -0.25),
     },
+    "shelve_spatula": {
+        "title": (
+            "two-arm spatula shelving: the right blades take the trolley book, the left blade widens the gap, the"
+            " right blades slide the book in"
+        ),
+        "video": "manmaru-yor-spatula-two-arm-shelving",
+        "book": "trolley_book",
+        "start": (0.0, -0.25),
+        "spatula": True,
+    },
     "fetch_far": {
         "title": (
             "fetch: pull a protruding book from the top shelf of the far bookcase C and stand it in the checkout box"
@@ -415,8 +459,8 @@ TASKS = {
         "spatula": True,
     },
 }
-"""Task name: report title, video name, the book it moves, the start base position and whether the right gripper
-carries spatula blades."""
+"""Task name: report title, video name, the book it moves, the start base position and whether the grippers
+carry spatula blades."""
 
 
 def plan(ik, task):
@@ -430,8 +474,8 @@ def plan(ik, task):
         Segments and the initial joint targets by name.
     """
     p = Planner(ik, TASKS[task]["start"], 0.10)
-    if task == "shelve":
-        plan_shelve(p)
+    if task.startswith("shelve"):
+        plan_shelve(p, TASKS[task].get("spatula", False))
     elif task == "fetch_far":
         plan_fetch(p, FAR_BOOK, 0.0, WORK_REACH[0])
     elif task == "fetch_low":
@@ -455,7 +499,7 @@ def task_checks(task, final, upright, lifted, book_track):
         Mapping of check name to bool.
     """
     book = TASKS[task]["book"]
-    pushed = {"shelve": NEIGHBOURS, "fetch_spatula": FLUSH_NEIGHBOURS}.get(task, ())
+    pushed = {"shelve": NEIGHBOURS, "shelve_spatula": NEIGHBOURS, "fetch_spatula": FLUSH_NEIGHBOURS}.get(task, ())
     others = [name for name in BOOKS if name != book and name not in pushed]
     checks = {
         "book_upright": bool(upright[book] > np.cos(np.radians(10))),
@@ -474,7 +518,7 @@ def task_checks(task, final, upright, lifted, book_track):
             and abs(final[name][0] - book_track[name][0][1]) < 0.01
             for name in pushed
         )
-    if task == "shelve":
+    if task.startswith("shelve"):
         shelved = final[book]
         checks["book_in_widened_gap"] = bool(
             abs(shelved[0] - SHELVE_SLOT[0]) < 0.03
