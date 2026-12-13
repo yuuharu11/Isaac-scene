@@ -404,7 +404,7 @@ def pick_trolley_book_held(p):
     rx, ry, rz = p.work["right"]
     p.cart_move("pick/pull_out", 3.0, "right", (rx - TROLLEY_PULL, ry, rz + TROLLEY_PULL_RISE), settle=0.3)
     p.stow("pick/stow_hand", "left", fingers={"left": OPEN})
-    p.move("pick/lift_book", 2.0, lift=p.lift_for(CARRY_TCP_Z))
+    # Out of the row the book needs no carry height: it is tucked where it is and the lift goes to the shelf.
     p.cart_move("pick/tuck_book", 2.0, "right", SPATULA_TUCK)
 
 
