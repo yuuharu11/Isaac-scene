@@ -23,12 +23,11 @@ book on a packed trolley shelf and takes it; the left paddle slides the loose bo
 carries the book into the widened gap and opens just enough to slide back out past it.
 
 shelve_spatula_hold: the BookFinger shelving round in the dense variant of the row, where the gap is only 12 mm
-and nine loose books leave little free shelf. At the trolley the closed left hand first enters the 9 mm gap beside
-the trolley book and opens there to spread the loose trolley books aside; the right pair slides in, takes the book
-and draws it straight out towards the aisle before lifting it. The left paddle pushes the loose books back and stays there to
-hold the gap open; both tool centres meet in front of the body, the left one lower. The right pair brings the
-book in 11 cm above its resting place, over the left jaw, lowers it into the held gap, and withdraws before the
-left paddle lets go.
+and nine loose books leave little free shelf. The right pair slides in beside the trolley book, takes it and draws
+it straight out towards the aisle. At the shelf the closed left hand enters the gap and opens there to one book's
+width, its wrist following so the inner finger stays on the fixed books and only the outer finger spreads the loose
+books. The right pair brings the book in 11 cm above its resting place, lowers it between the open left fingers,
+which sit 8 cm lower, and withdraws before the left hand comes out.
 
 fetch_spatula: the requested book stands flush with its row on the top shelf of bookcase B, so nothing sticks
 out to grip, and on one side only a 7 mm gap separates it from two loose books: too narrow for the open
@@ -55,10 +54,8 @@ from isaaclab_arena_examples.library.reference.manmaru_yor_library_scene import 
     CASE_FRONT_X,
     CHECKOUT_BOOK,
     COUNTER_TOP,
-    DENSE_GAP_WIDTH,
     DENSE_NEIGHBOUR_HEIGHTS,
     DENSE_SLOT,
-    DENSE_SLOT_WIDTH,
     FAR_BOOK,
     FLOOR_Z,
     FLUSH_BOOK,
@@ -72,7 +69,6 @@ from isaaclab_arena_examples.library.reference.manmaru_yor_library_scene import 
     SHELVE_SLOT,
     SPINE_X,
     TROLLEY_BOOK,
-    TROLLEY_LOOSE_HEIGHTS,
 )
 from isaaclab_arena_examples.library.robots.galbot_robot import smooth_fraction
 from isaaclab_arena_examples.library.robots.manmaru_yor_robot import (
@@ -92,8 +88,6 @@ FLUSH_NEIGHBOURS = tuple(f"flush_neighbour{i}" for i in range(len(FLUSH_NEIGHBOU
 """Loose books the left paddle pushes aside in the spatula fetch task."""
 DENSE_NEIGHBOURS = tuple(f"neighbour{i}" for i in range(len(DENSE_NEIGHBOUR_HEIGHTS)))
 """Loose books the left paddle holds back in the dense shelving row."""
-TROLLEY_NEIGHBOURS = tuple(f"trolley_neighbour{i}" for i in range(len(TROLLEY_LOOSE_HEIGHTS)))
-"""Loose trolley books the left paddle holds aside while the right pair takes the trolley book in the dense task."""
 BOOKS = ("trolley_book", *NEIGHBOURS, "far_book", "low_book", "flush_book", *FLUSH_NEIGHBOURS)
 """Dynamic books in the default scene."""
 ARM_JOINTS = {"left": LEFT_ARM_JOINTS, "right": RIGHT_ARM_JOINTS}
@@ -133,8 +127,8 @@ SPATULA_GRIP_DEPTH = BOOK_SIZE[0] / 2 + BOOKFINGER_TIP - BOOKFINGER_INSERT
 PADDLE_INSERT = 0.025
 """Depth the closed BookFinger paddle enters a gap, all within the blades' thin part."""
 HOLD_PADDLE_INSERT = 0.04
-"""Paddle depth in the dense row: deeper pushes reach nearer the middle of the loose books, so they slide instead
-of turning about their back ends; at the spines the paddle is 9 mm thick, inside the 12 mm gap."""
+"""Depth of the left hand in the dense row: deeper pushes reach nearer the middle of the loose books, so they slide
+instead of turning about their back ends; at the spines the closed hand is 9 mm thick, inside the 12 mm gap."""
 PADDLE_HALF = 0.0025
 """Half the thickness of the closed BookFinger paddle."""
 BF_OPEN, BF_SLIDE, BF_SQUEEZE, BF_PADDLE = 0.03, BOOK_SIZE[1] / 2 + 0.002, BOOK_SIZE[1] / 2 - 0.007, 0.0
@@ -146,18 +140,18 @@ BLADE_BACK_OFF = 0.006
 """Distance the left paddle moves back off the pushed books before withdrawing."""
 BLADE_GAP_MARGIN = 0.003
 """Distance of the left paddle from the loose book it starts to push in the shelve tasks."""
-DENSE_PUSH = DENSE_SLOT_WIDTH - DENSE_GAP_WIDTH + 2 * PADDLE_HALF + BLADE_GAP_MARGIN
-"""Distance the left paddle slides the loose books in the dense row, so it holds them back at the slot edge."""
 HOLD_DROP = 0.08
-"""Height of the right tool centre over the left one while the left paddle holds the gap open."""
+"""Height of the right tool centre over the left one while the left hand holds the gap open."""
 HOLD_RAISE = 0.11
 """Height above its resting place at which the book enters the held gap, clear of the left jaw, before it is lowered."""
-HOLD_BACK_OFF = 0.003
-"""Distance the holding paddle moves back off the loose books before withdrawing; the shelved book is 8 mm away."""
-TROLLEY_PADDLE_OFFSET = 0.0055
-"""Paddle centre from the trolley book face in the 9 mm trolley gap."""
-TROLLEY_PUSH = 0.025
-"""Distance the opening left BookFingers spread the loose trolley books away from the trolley book."""
+HOLD_HAND_OFFSET = 0.0065
+"""Centre of the closed left hand from the fixed books' face: at its depth it is 9 mm thick, so it enters 2 mm clear."""
+HOLD_OPEN = 0.0225
+"""Left finger opening that holds one book's width: the inner faces stand 5 mm clear of the book on each side."""
+HOLD_CENTRE = (DENSE_SLOT[0], GAP_LOW + HOLD_HAND_OFFSET + HOLD_OPEN, DENSE_SLOT[2])
+"""Centre of the open left hand, where the book is lowered: 3 mm past the slot centre, inside its tolerance."""
+HOLD_EASE = 0.001
+"""Finger closing, with the wrist following, that eases the outer finger 2 mm off the loose books before withdrawing."""
 TROLLEY_PULL = BOOK_SIZE[0] + 0.01
 """Distance the right pair draws the trolley book straight out of the row before lifting it."""
 TROLLEY_PULL_RISE = 0.005
@@ -369,77 +363,56 @@ def plan_shelve(p, spatula=False):
     p.move("done", 2.0)
 
 
-def pick_trolley_book_held(p):
-    """Hold the loose trolley books aside with the left paddle while the right BookFinger pair takes the trolley book.
+def pick_trolley_book_drawn(p):
+    """Take the trolley book on the right BookFinger pair and draw it straight out of the row towards the aisle.
 
     Args:
         p: Planner beside the trolley.
     """
-    # At its depth the paddle is 9 mm thick: it enters 1 mm clear of the trolley book, nudging only the loose book,
-    # so the trolley book stays put for the right pair.
-    paddle_y = TROLLEY_BOOK[1] + BOOK_SIZE[1] / 2 + TROLLEY_PADDLE_OFFSET
-    spread = paddle_y + TROLLEY_PUSH - TROLLEY_BOOK[1]
-    p.set_work("right", (WORK_REACH[0], -spread / 2, WORK_REACH[2]))
-    reach_x = WORK_REACH[0] - (BOOKFINGER_INSERT - HOLD_PADDLE_INSERT)
-    p.set_work("left", (reach_x, spread / 2 - TROLLEY_PUSH, WORK_REACH[2] - HOLD_DROP))
     p.move("start", 1.5, fingers={"left": OPEN, "right": OPEN})
-    base = p.base_for(TROLLEY_BOOK, "right", SPATULA_GRIP_DEPTH)
-    p.move("pick/drive_to_trolley", 4.5, base=base, settle=0.3)
+    p.move("pick/drive_to_trolley", 4.5, base=p.base_for(TROLLEY_BOOK, "right", SPATULA_GRIP_DEPTH), settle=0.3)
     p.move("pick/set_height", 2.0, lift=p.lift_for(TROLLEY_BOOK[2] + GRIP_ABOVE_CENTRE))
-    p.ready("pick/ready_paddle", 2.5, "left", fingers={"left": BF_PADDLE})
-    p.cart_move("pick/insert_paddle", 3.0, "left", p.work["left"], settle=0.5)
-    lx, ly, lz = p.work["left"]
-    # The left hand opens in the gap while its wrist follows the outer finger, so the inner finger stays on the
-    # trolley book's face and only the outer finger spreads the loose books.
-    half = TROLLEY_PUSH / 2
-    p.cart_move("pick/open_gap", 3.0, "left", (lx, ly + half, lz), settle=0.5, fingers={"left": half})
-    # The open hand holds the loose trolley books aside while the right pair slides in above it, beside the book.
     p.ready("pick/ready_arm", 2.5, "right", fingers={"right": BF_SLIDE})
     p.cart_move("pick/reach", 2.5, "right", p.work["right"], settle=0.5)
     p.move("pick/grip", 1.5, fingers={"right": BF_SQUEEZE}, settle=0.5)
-    eased = half - HOLD_BACK_OFF
-    p.cart_move("pick/release_books", 1.0, "left", (lx, ly + eased, lz), settle=0.3, fingers={"left": eased})
-    p.cart_move("pick/withdraw_hand", 2.0, "left", p.reach_tcp("left", eased))
-    # The book is drawn straight out towards the aisle, past the withdrawn left hand, before anything lifts it.
+    # Drawn out at its own height, the book needs no carry height: it is tucked straight from there.
     rx, ry, rz = p.work["right"]
     p.cart_move("pick/pull_out", 3.0, "right", (rx - TROLLEY_PULL, ry, rz + TROLLEY_PULL_RISE), settle=0.3)
-    p.stow("pick/stow_hand", "left", fingers={"left": OPEN})
-    # Out of the row the book needs no carry height: it is tucked where it is and the lift goes to the shelf.
     p.cart_move("pick/tuck_book", 2.0, "right", SPATULA_TUCK)
 
 
 def plan_shelve_hold(p):
-    """Take the trolley book on the right BookFingers, hold the dense row's gap open with the left paddle, and
-    lower the book into the held gap.
+    """Take the trolley book on the right BookFingers, open the left hand in the dense row's gap to one book's width,
+    and lower the book between the open left fingers.
 
     Args:
         p: Planner beside the trolley.
     """
-    pick_trolley_book_held(p)
-    paddle_y = GAP_LOW + DENSE_GAP_WIDTH - PADDLE_HALF - BLADE_GAP_MARGIN
-    spread = paddle_y + DENSE_PUSH - DENSE_SLOT[1]
-    p.set_work("right", (WORK_REACH[0], -spread / 2, WORK_REACH[2]))
+    pick_trolley_book_drawn(p)
+    # Both tool centres end over the open hand's centre, the left one lower; the closed hand enters HOLD_OPEN short.
+    p.set_work("right", (WORK_REACH[0], 0.0, WORK_REACH[2]))
     reach_x = WORK_REACH[0] - (BOOKFINGER_INSERT - HOLD_PADDLE_INSERT)
-    p.set_work("left", (reach_x, spread / 2 - DENSE_PUSH, WORK_REACH[2] - HOLD_DROP))
+    p.set_work("left", (reach_x, -HOLD_OPEN, WORK_REACH[2] - HOLD_DROP))
     # Book bottom 8 mm above the board once lowered; the base then stays put until both arms are out.
-    base = p.base_for(DENSE_SLOT, "right", SPATULA_GRIP_DEPTH)
-    p.move("pick/lower_lift", 2.0, lift=p.lift_for(DENSE_SLOT[2] + GRIP_ABOVE_CENTRE + 0.008))
+    base = p.base_for(HOLD_CENTRE, "right", SPATULA_GRIP_DEPTH)
+    p.move("pick/shelf_height", 2.0, lift=p.lift_for(DENSE_SLOT[2] + GRIP_ABOVE_CENTRE + 0.008))
     p.move("gap/drive_to_shelf", 3.5, base=(AISLE_X, base[1]))
     p.move("gap/approach_shelf", 2.5, base=base, settle=0.3)
     p.ready("gap/ready_arm", 2.5, "left", fingers={"left": BF_PADDLE})
-    p.cart_move("gap/insert_blade", 3.0, "left", p.work["left"], settle=0.5)
+    p.cart_move("gap/insert_hand", 3.0, "left", p.work["left"], settle=0.5)
+    # The hand opens while its wrist follows the outer finger: the inner finger stays on the fixed books and only
+    # the outer finger spreads the loose books, leaving one book's width between the fingers.
     lx, ly, lz = p.work["left"]
-    p.cart_move("gap/push_books", 3.5, "left", (lx, ly + DENSE_PUSH, lz), settle=0.5)
-    # The paddle stays, holding the loose books back, while the right pair brings the book in above the gap.
+    p.cart_move("gap/open_hand", 3.5, "left", (lx, ly + HOLD_OPEN, lz), settle=0.5, fingers={"left": HOLD_OPEN})
     rx, ry, rz = p.work["right"]
     p.cart_move("shelve/untuck_book", 3.0, "right", (rx - REACH, ry, rz + HOLD_RAISE))
     p.cart_move("shelve/reach_over_gap", 3.5, "right", (rx, ry, rz + HOLD_RAISE), settle=0.3)
     p.cart_move("shelve/lower_book", 3.0, "right", p.work["right"], settle=0.5)
     p.move("shelve/release", 1.5, fingers={"right": BF_SLIDE}, settle=0.5)
     p.cart_move("shelve/withdraw", 2.5, "right", p.reach_tcp("right"))
-    back = DENSE_PUSH - HOLD_BACK_OFF
-    p.cart_move("gap/release_books", 1.0, "left", (lx, ly + back, lz), settle=0.3)
-    p.cart_move("gap/withdraw", 2.5, "left", p.reach_tcp("left", back))
+    eased = HOLD_OPEN - HOLD_EASE
+    p.cart_move("gap/ease_hand", 1.0, "left", (lx, ly + eased, lz), settle=0.3, fingers={"left": eased})
+    p.cart_move("gap/withdraw", 2.5, "left", p.reach_tcp("left", eased))
     p.stow("gap/stow_arm", "left", fingers={"left": OPEN})
     p.stow("shelve/stow_arm", "right")
     p.move("leave", 3.0, base=(p.base[0] - 0.30, p.base[1]))
@@ -608,7 +581,6 @@ def task_books(task):
     if TASKS[task].get("dense", False):
         return (
             "trolley_book",
-            *TROLLEY_NEIGHBOURS,
             *DENSE_NEIGHBOURS,
             "far_book",
             "low_book",
@@ -659,7 +631,7 @@ def task_checks(task, final, upright, lifted, book_track):
     pushed = {
         "shelve": NEIGHBOURS,
         "shelve_spatula": NEIGHBOURS,
-        "shelve_spatula_hold": (*DENSE_NEIGHBOURS, *TROLLEY_NEIGHBOURS),
+        "shelve_spatula_hold": DENSE_NEIGHBOURS,
         "fetch_spatula": FLUSH_NEIGHBOURS,
     }.get(task, ())
     others = [name for name in task_books(task) if name != book and name not in pushed]
